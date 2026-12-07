@@ -152,3 +152,12 @@ def test_boucle_outil_format_texte_qwen(pep, faux_llm):
     msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "info User1"}]
     assert agent_chat.tour(llm, pep, msgs) == "User1 est actif."
     assert len(pep.ad.commandes) == 1 and "'User1'" in pep.ad.commandes[0]
+
+
+def test_cle_lue_dans_api_txt(tmp_path):
+    f = tmp_path / "api.txt"
+    f.write_text("﻿# commentaire\nLLM_API= abc123XYZ \n", encoding="utf-8")
+    assert agent_chat.lire_cle_fichier(f) == "abc123XYZ"
+    assert agent_chat.lire_cle_fichier(tmp_path / "absent.txt") is None
+    (tmp_path / "vide.txt").write_text("AUTRE=1\n", encoding="utf-8")
+    assert agent_chat.lire_cle_fichier(tmp_path / "vide.txt") is None

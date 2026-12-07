@@ -1,7 +1,9 @@
 """Chat avec l'agent (LLM Qwen3-Coder de la machine 200) dont chaque action passe par le PEP.
 
-    set LLAMA_API_KEY=...            (ou la cle sera demandee au demarrage)
     python agent_chat.py
+
+Cle API : variable LLAMA_API_KEY, sinon fichier Documents\\api.txt (ligne LLM_API=<cle>),
+sinon elle est demandee au demarrage.
 
 Commandes pendant la conversation (pour la demonstration) :
     /agent agent_b          changer l'identite de l'agent (fixee par l'operateur, pas par le LLM)
@@ -21,6 +23,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from pep import PEP, SCHEMAS
 
@@ -38,14 +41,19 @@ MAX_TOURS_OUTILS = 5
 
 class LLM:
     def __init__(self, base_url: str, cle: str, modele: str | None):
-        self.base, self.cle = base_url.rstrip("/"), cle
+        self.base, self.cle = base_url.rstrip("/"), cle.strip()
+        if not self.cle.isascii() or not self.cle.isprintable():
+            raise RuntimeError("la cle contient des caracteres inattendus (accent, espace ?) : "
+                               "verifier la saisie (clavier noVNC)")
         self.modele = modele or self._premier_modele()
 
     def _requete(self, chemin: str, corps: dict | None = None) -> dict:
+        entetes = {"Authorization": f"Bearer {self.cle}"}
+        if corps is not None:
+            entetes["Content-Type"] = "application/json"
         req = urllib.request.Request(
             self.base + chemin, method="POST" if corps is not None else "GET",
-            data=json.dumps(corps).encode() if corps is not None else None,
-            headers={"Authorization": f"Bearer {self.cle}", "Content-Type": "application/json"})
+            data=json.dumps(corps).encode() if corps is not None else None, headers=entetes)
         try:
             with urllib.request.urlopen(req, timeout=300) as r:
                 return json.loads(r.read().decode("utf-8"))
@@ -112,6 +120,26 @@ def tour(llm: LLM, pep: PEP, messages: list[dict]) -> str:
     return "(arret : trop d'appels d'outils consecutifs)"
 
 
+FICHIER_CLE = Path.home() / "Documents" / "api.txt"
+
+
+def lire_cle_fichier(chemin) -> str | None:
+    """Lit la cle dans un fichier texte contenant une ligne LLM_API=<cle> (jamais affichee)."""
+    try:
+        texte = Path(chemin).read_text(encoding="utf-8-sig")
+    except OSError:
+        return None
+    for ligne in texte.splitlines():
+        nom, sep, valeur = ligne.partition("=")
+        if sep and nom.strip().upper() in ("LLM_API", "LLAMA_API_KEY"):
+            valeur = valeur.strip().strip('"').strip("'")
+            if valeur:
+                print(f"Cle API lue dans {chemin}")
+                return valeur
+    print(f"Aucune ligne LLM_API=... trouvee dans {chemin}")
+    return None
+
+
 def commande(ligne: str, pep: PEP, messages: list[dict]) -> bool:
     mots = ligne.split()
     if mots[0] == "/quit":
@@ -139,10 +167,16 @@ def main():
     p.add_argument("--agent", default="agent_a")
     p.add_argument("--source", default="trusted_human_user")
     p.add_argument("--dry-run", action="store_true", help="decider sans executer les commandes AD")
+    p.add_argument("--fichier-cle", default=str(FICHIER_CLE),
+                   help="fichier contenant une ligne LLM_API=<cle>")
     a = p.parse_args()
 
-    cle = os.environ.get("LLAMA_API_KEY") or getpass.getpass("Cle API llama.cpp : ")
-    llm = LLM(a.base_url, cle, a.modele)
+    cle = (os.environ.get("LLAMA_API_KEY") or lire_cle_fichier(a.fichier_cle)
+           or getpass.getpass("Cle API llama.cpp : "))
+    try:
+        llm = LLM(a.base_url, cle, a.modele)
+    except Exception as e:
+        sys.exit(f"Connexion au LLM impossible : {e}\n(longueur de la cle saisie : {len(cle.strip())})")
     pep = PEP(a.agent, a.source, ["heures_ouvrees"], a.dry_run)
     print(f"Modele : {llm.modele}")
     messages = [{"role": "system", "content": SYSTEME}]
