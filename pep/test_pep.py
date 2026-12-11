@@ -40,12 +40,12 @@ def test_lecture_permise_et_executee(pep):
     r = pep.traiter("get_aduser", {"identity": "User1"})
     assert r["decision"] == "PERMIT" and r["chaine"] == ["user_win01", "agent_a"]
     assert r["execute"] and len(pep.ad.commandes) == 1
-    assert "Get-ADUser -Identity 'User1'" in pep.ad.commandes[0]
+    assert "TrouverCompte 'User1'" in pep.ad.commandes[0]
 
 
 def test_liste_tous_les_utilisateurs(pep):
     assert pep.traiter("get_aduser", {})["decision"] == "PERMIT"
-    assert "-Filter *" in pep.ad.commandes[0]
+    assert "FindAll()" in pep.ad.commandes[0]
 
 
 def test_escalade_refusee_et_rien_execute(pep):
@@ -343,3 +343,16 @@ def test_console_refuse_post_sans_entete_et_hote_externe(console_srv):
     with pytest.raises(urllib.error.HTTPError) as e:
         requete(url, "/api/etat", entetes={"Host": "evil.example:8765"})
     assert e.value.code == 403
+
+
+def test_script_complet_bien_forme():
+    import pep as pep_mod
+    for outil, args in [("get_aduser", {"identity": "User1"}), ("get_aduser", {}),
+                        ("set_adaccountpassword", {"identity": "User1", "new_password": "Lab@2026secure"}),
+                        ("add_adgroupmember", {"group": "Domain Admins", "member": "User1"})]:
+        _, _, ps, _ = pep_mod.OUTILS[outil](args)
+        texte = pep_mod.PRELUDE_PS + ps
+        for o, f in ("()", "{}", "[]"):
+            assert texte.count(o) == texte.count(f), (outil, o)
+        assert texte.count("'") % 2 == 0 and texte.count('"') % 2 == 0, outil
+        assert "Import-Module" not in texte

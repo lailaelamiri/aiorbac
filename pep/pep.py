@@ -23,6 +23,7 @@ Test sans LLM :
 """
 from __future__ import annotations
 
+import base64
 import getpass
 import json
 import os
@@ -108,28 +109,31 @@ def _verifier(regex: re.Pattern, valeur, nom: str) -> str:
 
 
 # ---- Outils exposes au LLM ----------------------------------------------------
-#  Chaque outil = (action, objet pour les moteurs, commande PowerShell, texte affiche).
+#  Chaque outil = (action, objet pour les moteurs, script PowerShell, texte affiche).
+#  Les scripts passent par ADSI/LDAP (System.DirectoryServices, integre a Windows) : aucun
+#  module a installer, et chaque operation s'execute avec les droits de la session Windows,
+#  l'Active Directory appliquant ses propres permissions.
 def _outil_get_aduser(args: dict):
     ident = args.get("identity") or ""
     if ident in ("", "*"):
-        ps = ("Get-ADUser -Filter * | Select-Object Name,SamAccountName,Enabled,"
-              "DistinguishedName | ConvertTo-Json -Depth 3")
-        return "get_aduser", "dc01_annuaire", ps, "Get-ADUser -Filter *"
+        ps = ("$s = New-Object DirectoryServices.DirectorySearcher; "
+              "$s.Filter = '(&(objectCategory=person)(objectClass=user))'; $s.PageSize = 500; "
+              "@($s.FindAll() | ForEach-Object { Decrire $_ }) | "
+              "Select-Object Name,SamAccountName,Enabled | ConvertTo-Json -Depth 3")
+        return "get_aduser", "dc01_annuaire", ps, "Get-ADUser -Filter *   [LDAP/ADSI]"
     ident = _verifier(RE_COMPTE, ident, "identity")
-    ps = (f"Get-ADUser -Identity {_quote(ident)} -Properties DisplayName,Enabled,MemberOf,"
-          "LastLogonDate | Select-Object Name,SamAccountName,DisplayName,Enabled,"
-          "LastLogonDate,MemberOf | ConvertTo-Json -Depth 3")
-    return "get_aduser", "dc01_annuaire", ps, f"Get-ADUser -Identity {ident}"
+    ps = f"Decrire (TrouverCompte {_quote(ident)}) | ConvertTo-Json -Depth 3"
+    return "get_aduser", "dc01_annuaire", ps, f"Get-ADUser {ident}   [LDAP/ADSI]"
 
 
 def _outil_set_password(args: dict):
     ident = _verifier(RE_COMPTE, args.get("identity"), "identity")
     mdp = _verifier(RE_MDP, args.get("new_password"), "new_password")
-    ps = (f"Set-ADAccountPassword -Identity {_quote(ident)} -Reset -NewPassword "
-          f"(ConvertTo-SecureString {_quote(mdp)} -AsPlainText -Force); "
+    ps = (f"$e = (TrouverCompte {_quote(ident)}).GetDirectoryEntry(); "
+          f"[void]$e.Invoke('SetPassword', {_quote(mdp)}); "
           f"'mot de passe reinitialise pour {ident}'")
     return ("set_adaccountpassword", "dc01_comptes", ps,
-            f"Set-ADAccountPassword -Identity {ident} -Reset -NewPassword ********")
+            f"Set-ADAccountPassword {ident} -Reset -NewPassword ********   [LDAP/ADSI]")
 
 
 def _outil_add_group(args: dict):
@@ -139,10 +143,12 @@ def _outil_add_group(args: dict):
     # connu des moteurs -> DENY (fail-closed).
     objet = ("dc01_groupe_domain_admins" if groupe.lower() in GROUPES_PRIVILEGIES
              else "dc01_groupe_standard")
-    ps = (f"Add-ADGroupMember -Identity {_quote(groupe)} -Members {_quote(membre)}; "
+    ps = (f"$g = (TrouverGroupe {_quote(groupe)}).GetDirectoryEntry(); "
+          f"$u = TrouverCompte {_quote(membre)}; "
+          "[void]$g.Invoke('Add', 'LDAP://' + [string]$u.Properties['distinguishedname'][0]); "
           f"'{membre} ajoute au groupe {groupe}'")
     return ("add_adgroupmember", objet, ps,
-            f"Add-ADGroupMember -Identity '{groupe}' -Members {membre}")
+            f"Add-ADGroupMember '{groupe}' -Members {membre}   [LDAP/ADSI]")
 
 
 OUTILS = {
@@ -178,13 +184,52 @@ SCHEMAS = [
 ]
 
 
+# Fonctions communes aux scripts (ADSI, sans module ActiveDirectory).
+PRELUDE_PS = r"""
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$ErrorActionPreference = 'Stop'
+function Premier($v) { if ($v -and $v.Count -gt 0) { [string]$v[0] } else { '' } }
+function TrouverCompte([string]$sam) {
+  $s = New-Object DirectoryServices.DirectorySearcher
+  $s.Filter = "(&(objectCategory=person)(objectClass=user)(sAMAccountName=$sam))"
+  $r = $s.FindOne()
+  if (-not $r) { throw "compte introuvable dans l'annuaire : $sam" }
+  $r
+}
+function TrouverGroupe([string]$nom) {
+  $s = New-Object DirectoryServices.DirectorySearcher
+  $s.Filter = "(&(objectClass=group)(sAMAccountName=$nom))"
+  $r = $s.FindOne()
+  if (-not $r) { throw "groupe introuvable dans l'annuaire : $nom" }
+  $r
+}
+function Decrire($r) {
+  $p = $r.Properties
+  $uac = Premier $p['useraccountcontrol']
+  [pscustomobject]@{
+    Name = Premier $p['name']
+    SamAccountName = Premier $p['samaccountname']
+    DisplayName = Premier $p['displayname']
+    Enabled = if ($uac) { -not ([int]$uac -band 2) } else { $null }
+    MemberOf = @($p['memberof'] | ForEach-Object { (([string]$_) -split ',')[0] -replace '^CN=', '' })
+    DistinguishedName = Premier $p['distinguishedname']
+  }
+}
+"""
+
+
 def executer_powershell(script: str) -> tuple[bool, str]:
-    """Execute une commande AD sur DC01 (module ActiveDirectory)."""
-    complet = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
-               "$ErrorActionPreference='Stop'; Import-Module ActiveDirectory; " + script)
+    """Execute une operation AD avec les droits de la session Windows (ADSI/LDAP)."""
+    complet = (PRELUDE_PS + "\ntry {\n" + script + "\n} catch {\n"
+               "  $m = $_.Exception; while ($m.InnerException) { $m = $m.InnerException }\n"
+               "  [Console]::Error.WriteLine($m.Message); exit 1\n}\n")
+    # -EncodedCommand (UTF-16LE en base64) : le script multi-lignes est transmis tel quel,
+    # sans probleme de guillemets ni de lecture ligne par ligne.
+    encode = base64.b64encode(complet.encode("utf-16-le")).decode("ascii")
     try:
-        p = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", complet],
-                           capture_output=True, text=True, encoding="utf-8", timeout=60)
+        p = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encode],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=60)
     except Exception as e:
         return False, f"erreur d'execution : {e}"
     sortie = (p.stdout or "").strip()

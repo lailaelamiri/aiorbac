@@ -43,6 +43,10 @@ Puis ouvrir **http://127.0.0.1:8765** dans Edge, sur DC01. La clé API est lue d
 - **Or-BAC** juge `_genere\orbac_lab.lp`, régénéré à chaque démarrage à partir de `lab.lp` en ne gardant que `employ`, `use`, `consider`, `permission` (article, section 2). Les deux moteurs voient donc la même organisation.
 - Chaque décision du PEP montre aussi, à titre indicatif, ce que l'autre moteur aurait répondu pour le **même** demandeur (ex. Or-BAC face à `agent_a` → `sujet_sans_role` : Or-BAC ne connaît pas les agents).
 
+## Opérations AD sans module à installer
+
+Les trois outils passent par **ADSI/LDAP** (`System.DirectoryServices`, intégré à Windows) : pas besoin du module ActiveDirectory (RSAT). Le script PowerShell est transmis en `-EncodedCommand` et s'exécute avec les droits de la session Windows.
+
 ## Sécurité du PEP
 
 - Le LLM ne peut que **demander** un des 3 outils ; l'identité, la source et le contexte sont fixés par le PEP.
