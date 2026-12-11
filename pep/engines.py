@@ -50,20 +50,25 @@ def _sans_commentaires(texte: str) -> str:
 RE_FAIT_ORBAC = re.compile(r"(?<![\w])(?:employ|use|consider|permission)\s*\([^()]*\)\s*\.")
 
 
-def politique_orbac_du_lab() -> Path:
-    """Ecrit _genere/orbac_lab.lp : la partie Or-BAC (employ, use, consider, permission) de lab.lp."""
-    faits = RE_FAIT_ORBAC.findall(_sans_commentaires(POLITIQUE_L2.read_text(encoding="utf-8")))
-    DIR_GENERE.mkdir(exist_ok=True)
-    POLITIQUE_L1.write_text(
-        "% Genere automatiquement a partir de ..\\policies\\lab.lp (ne pas modifier a la main).\n"
+def politique_orbac_du_lab(source: Path | None = None, cible: Path | None = None) -> Path:
+    """Ecrit la partie Or-BAC (employ, use, consider, permission) de la politique source."""
+    source, cible = Path(source or POLITIQUE_L2), Path(cible or POLITIQUE_L1)
+    faits = RE_FAIT_ORBAC.findall(_sans_commentaires(source.read_text(encoding="utf-8")))
+    cible.parent.mkdir(parents=True, exist_ok=True)
+    cible.write_text(
+        f"% Genere automatiquement a partir de {source.name} (ne pas modifier a la main).\n"
         "% Seuls les 4 predicats Or-BAC de l'article (section 2) sont conserves.\n"
         + "\n".join(faits) + "\n", encoding="utf-8")
-    return POLITIQUE_L1
+    return cible
 
 
-def valeurs_politique() -> dict:
+def valeurs_politique(source: Path | None = None) -> dict:
     """Valeurs connues de la politique du lab, pour les listes de choix de la console."""
-    t = _sans_commentaires(POLITIQUE_L2.read_text(encoding="utf-8"))
+    return valeurs_politique_texte(Path(source or POLITIQUE_L2).read_text(encoding="utf-8"))
+
+
+def valeurs_politique_texte(texte: str) -> dict:
+    t = _sans_commentaires(texte)
     args = lambda pred, n: [[x.strip() for x in m.split(",")]          # noqa: E731
                             for m in re.findall(rf"(?<![\w]){pred}\s*\(([^()]*)\)\s*\.", t)
                             if len(m.split(",")) == n]

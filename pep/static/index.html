@@ -6,226 +6,346 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root {
-    --papier: #f3efe6; --papier2: #ebe5d8; --encre: #1c1a17; --gris: #6b655b; --filet: #d3cbba;
-    --permit: #2e6a4a; --permit-bg: #e3ece4; --deny: #8e2c28; --deny-bg: #f2e1dd;
-    --ocre: #a8741a; --ocre-bg: #f1e6cf; --prune: #5b3a5e; --ardoise: #3c4a46;
-    --mono: "Cascadia Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+    --pierre: #e4e1dc; --calcaire: #f1efeb; --blanc: #ffffff;
+    --graphite: #1f1c22; --gris: #5f5a5e; --trait: #c9c3bd;
+    --bordeaux: #7a1730; --bordeaux-fonce: #4f0f20; --bordeaux-vif: #9c2140;
+    --beige: #e4e1dc; --beige-fonce: #cfc8bc;
+    --or: #7a1730; --or-fonce: #7a1730; --or-clair: #f1dde2;
+    --vdg: #353a78; --vdg-clair: #dfe0f3;
+    --laiton: #7a1730; --laiton-clair: #f1dde2;
+    --fonte: #353a78; --fonte-clair: #dfe0f3;
+    --indigo-teinte: #8d91c4; --bordeaux-teinte: #b56a7c;
+    --titre: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
+    --texte: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --code: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; }
-  body { background: var(--papier); color: var(--encre);
-         font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; }
-  header { display: flex; align-items: baseline; gap: 28px; padding: 18px 32px 0;
-           border-bottom: 1px solid var(--encre); }
-  header h1 { font: 600 19px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: .02em; margin: 0 0 14px; }
-  header h1 small { font-weight: 400; color: var(--gris); margin-left: 10px; font-size: 13px; }
-  nav { display: flex; gap: 2px; margin-left: auto; }
-  nav button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 0 14px 11px;
-               font: inherit; color: var(--gris); cursor: pointer; }
-  nav button.actif { color: var(--encre); border-bottom-color: var(--encre); font-weight: 600; }
-  .statut { display: flex; gap: 22px; padding: 8px 32px; border-bottom: 1px solid var(--filet);
-            font-size: 12.5px; color: var(--gris); background: var(--papier2); }
-  .statut b { color: var(--encre); font-weight: 600; }
-  .pastille { display: inline-block; width: 8px; height: 8px; margin-right: 6px; vertical-align: 1px; }
-  .pastille.p-ok { background: var(--permit); } .pastille.p-ko { background: var(--deny); }
-  th.num { text-align: right; }
-  main { padding: 24px 32px 40px; }
-  section.onglet { display: none; } section.onglet.actif { display: block; }
-  h2 { font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
-       color: var(--gris); margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--filet); }
-  h3 { font-size: 15px; margin: 0 0 8px; }
-  button.btn { font: inherit; padding: 7px 16px; border: 1px solid var(--encre); background: var(--encre);
-               color: var(--papier); cursor: pointer; }
-  button.btn.sec { background: transparent; color: var(--encre); }
-  button.btn:disabled { opacity: .45; cursor: wait; }
-  select, input[type=text], input[type=number], textarea {
-    font: inherit; padding: 6px 8px; border: 1px solid var(--filet); background: #fbf9f4; color: var(--encre); }
-  label.champ { display: block; margin: 0 0 12px; font-size: 12.5px; color: var(--gris); }
-  label.champ select, label.champ input { display: block; width: 100%; margin-top: 3px; font-size: 14px; }
-  .mono { font-family: var(--mono); font-size: 12.5px; }
+  html, body { margin: 0; min-height: 100%; }
+  body { color: var(--graphite); font: 14.5px/1.5 var(--texte); font-variant-numeric: tabular-nums;
+         background: linear-gradient(rgba(228, 225, 220, .88), rgba(228, 225, 220, .88)),
+                     url("/static/fond.svg") center top / 1600px auto repeat, var(--pierre);
+         background-attachment: fixed; }
+  :focus-visible { outline: 2px solid var(--vdg); outline-offset: 2px; }
+  svg.ic { width: 18px; height: 18px; flex: none; vertical-align: -3px; }
+  code, .code { font-family: var(--code); font-size: 12.5px; }
   .muet { color: var(--gris); }
-
-  /* ---- Agent ---- */
   [hidden] { display: none !important; }
-  .zone-agent { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 36px; height: calc(100vh - 150px); }
-  .fil { display: flex; flex-direction: column; min-height: 0; }
-  #conversation { flex: 1; overflow-y: auto; padding-right: 8px; }
-  .msg { margin: 0 0 18px; max-width: 860px; }
-  .msg .qui { font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--gris); margin-bottom: 3px; }
-  .msg.vous .texte { border-left: 3px solid var(--encre); padding: 4px 0 4px 12px; }
-  .msg.agent .texte { white-space: pre-wrap; padding: 2px 0 2px 15px; }
-  .msg.erreur .texte { color: var(--deny); padding-left: 15px; }
-  .decision { margin: 8px 0 8px 15px; border-left: 4px solid; padding: 8px 12px; font-size: 13px; }
-  .decision.PERMIT { border-color: var(--permit); background: var(--permit-bg); }
-  .decision.DENY { border-color: var(--deny); background: var(--deny-bg); }
-  .verdict { font-weight: 700; letter-spacing: .06em; margin-right: 10px; }
-  .PERMIT .verdict { color: var(--permit); } .DENY .verdict { color: var(--deny); }
-  .decision.AD { border-color: var(--ocre); background: var(--ocre-bg); } .AD .verdict { color: var(--ocre); }
-  .session { border-left: 4px solid var(--encre); padding: 6px 10px; margin-bottom: 14px; background: var(--papier2); font-size: 13px; }
-  .session b { font-family: var(--mono); font-size: 12.5px; }
-  .chaine span.noeud { font-family: var(--mono); font-size: 12.5px; }
-  .chaine span.fl { color: var(--gris); margin: 0 6px; }
-  .decision .ligne { margin-top: 3px; }
-  .chrono-ligne { margin: 4px 0 0 15px; font-size: 12px; color: var(--ocre); font-family: var(--mono); }
-  .saisie { display: flex; gap: 10px; border-top: 1px solid var(--encre); padding-top: 14px; align-items: flex-end; }
-  .saisie textarea { flex: 1; height: 58px; resize: none; font-size: 14.5px; }
-  #chrono { font-family: var(--mono); font-size: 22px; min-width: 118px; text-align: right; color: var(--gris); }
-  #chrono.marche { color: var(--ocre); }
-  .rapides { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-  .rapides button { font: inherit; font-size: 12.5px; border: 1px solid var(--filet); background: transparent;
-                    padding: 4px 9px; cursor: pointer; color: var(--encre); }
-  .rapides button:hover { border-color: var(--encre); }
-  aside { overflow-y: auto; }
-  aside .bloc { margin-bottom: 26px; }
-  .seg { display: flex; border: 1px solid var(--encre); margin-bottom: 12px; }
-  .seg button { flex: 1; font: inherit; border: 0; background: transparent; padding: 7px 4px; cursor: pointer; }
-  .seg button.actif { background: var(--encre); color: var(--papier); }
-  .case { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 13.5px; }
-  .note { font-size: 12px; color: var(--gris); margin: 4px 0 0; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
-  /* ---- Waterfall ---- */
-  .barre { display: flex; height: 22px; margin: 8px 0 6px; background: var(--papier2); }
-  .barre div { height: 100%; }
-  .c-llm { background: var(--prune); } .c-moteur { background: var(--permit); } .c-ad { background: var(--ocre); }
-  .c-autre { background: #b9b0a0; } .c-pep { background: var(--ardoise); }
-  .legende { display: grid; grid-template-columns: 12px 1fr auto; gap: 4px 8px; font-size: 12.5px; align-items: center; }
-  .legende i { width: 10px; height: 10px; display: block; }
-  .legende span:nth-child(3n) { font-family: var(--mono); text-align: right; }
-  .gros { font: 600 28px/1.1 var(--mono); margin: 4px 0 2px; }
+  /* ---------- en-tete ---------- */
+  header { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 22px;
+           padding: 18px 36px 14px; background: var(--bordeaux-fonce); color: var(--blanc); }
+  .embleme { width: 58px; height: 58px; }
+  .nom { font: 600 30px/1 var(--titre); letter-spacing: .01em; }
+  .nom small { display: block; font: 400 14px/1.4 var(--texte); color: #e9c9d1; margin-top: 6px; letter-spacing: 0; }
+  .qui { display: grid; grid-template-columns: auto auto; gap: 2px 10px; align-items: center; justify-items: start;
+         font-size: 13.5px; color: #f3dde2; }
+  .qui b { font: 600 15px var(--titre); color: var(--blanc); }
+  .qui svg.ic { color: var(--beige); }
+  nav { display: flex; gap: 6px; padding: 0 30px; background: var(--bordeaux); border-top: 1px solid #66122a; }
+  nav button { display: flex; align-items: center; gap: 8px; border: 0; background: none; color: #f0d3da;
+               font: 500 15px var(--titre); padding: 12px 14px 11px; cursor: pointer; border-bottom: 4px solid transparent; }
+  nav button:hover { color: var(--blanc); }
+  nav button.actif { color: var(--blanc); border-bottom-color: var(--beige); }
+  .etat { display: flex; flex-wrap: wrap; gap: 8px 26px; padding: 9px 36px; font-size: 13px; color: var(--gris);
+          background: var(--calcaire); border-bottom: 1px solid var(--trait); }
+  .etat span { display: inline-flex; gap: 7px; align-items: center; }
+  .etat b { color: var(--graphite); font-weight: 600; }
+  .etat .alerte { color: var(--bordeaux-vif); font-weight: 600; }
+  .etat svg.ic { color: var(--bordeaux); }
 
-  /* ---- Tableaux ---- */
-  table { border-collapse: collapse; width: 100%; font-size: 13px; }
-  th { text-align: left; font-weight: 600; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase;
-       color: var(--gris); border-bottom: 1px solid var(--encre); padding: 6px 10px 6px 0; }
-  td { border-bottom: 1px solid var(--filet); padding: 7px 10px 7px 0; vertical-align: top; }
-  td.num { font-family: var(--mono); text-align: right; }
-  .tag { font-weight: 700; font-size: 12px; letter-spacing: .05em; }
-  .tag.PERMIT, .tag.ok { color: var(--permit); } .tag.DENY, .tag.ko { color: var(--deny); }
-  pre.sortie { background: var(--papier2); padding: 12px; max-height: 320px; overflow: auto; font-size: 12px;
-               font-family: var(--mono); white-space: pre-wrap; margin: 10px 0 0; }
+  main { padding: 26px 36px 48px; max-width: 1560px; }
+  section.onglet { display: none; } section.onglet.actif { display: block; }
+  h2 { font: 600 19px/1.25 var(--titre); margin: 0 0 12px; color: var(--bordeaux-fonce); }
+  h3 { font: 600 16px/1.3 var(--titre); margin: 0 0 8px; color: var(--bordeaux-fonce); }
+  .intro { max-width: 76ch; color: var(--gris); margin: 0 0 20px; }
+  .bloc { background: var(--blanc); padding: 18px 20px; margin-bottom: 18px; border-top: 4px solid var(--bordeaux); }
 
-  .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; }
-  .resultat { margin-top: 14px; min-height: 60px; }
-  .grille-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 18px; margin: 10px 0 14px; }
-  .grille-stats div span { display: block; font-size: 11.5px; color: var(--gris); text-transform: uppercase; letter-spacing: .08em; }
-  .grille-stats div b { font: 600 19px/1.2 var(--mono); }
-  svg.hist rect { fill: var(--ardoise); }
-  svg.hist text { font: 11px var(--mono); fill: var(--gris); }
-  .journal { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
-  .entree { border-bottom: 1px solid var(--filet); padding: 6px 0; font-size: 12.5px; }
-  .entree .h { color: var(--gris); font-family: var(--mono); font-size: 11.5px; }
+  button.btn { font: 600 14.5px var(--titre); padding: 8px 18px; border: 2px solid var(--bordeaux);
+               background: var(--bordeaux); color: var(--blanc); cursor: pointer; display: inline-flex; gap: 8px; align-items: center; }
+  button.btn.sec { background: var(--blanc); color: var(--bordeaux); }
+  button.btn:hover:not(:disabled) { background: var(--bordeaux-vif); border-color: var(--bordeaux-vif); color: var(--blanc); }
+  td button.btn { font-size: 13px; padding: 4px 10px; border-width: 1.5px; white-space: nowrap; }
+  button.btn:disabled { opacity: .4; cursor: not-allowed; }
+  select, input[type=text], input[type=number], textarea {
+    font: inherit; padding: 7px 9px; border: 1px solid var(--trait); background: var(--blanc); color: var(--graphite); }
+  label.champ { display: block; margin: 0 0 13px; font-size: 13.5px; color: var(--gris); }
+  label.champ select, label.champ input { display: block; width: 100%; margin-top: 4px; font-size: 14.5px; color: var(--graphite); }
+  .case { display: flex; gap: 9px; align-items: center; margin: 7px 0; }
+
+  /* ---------- verdicts : la forme d'abord ---------- */
+  .verdict { display: grid; grid-template-columns: 104px 1fr; margin: 10px 0; background: var(--blanc); }
+  .tuile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+           padding: 12px 6px; font: 600 14px/1.15 var(--titre); text-align: center; }
+  .tuile svg { width: 40px; height: 40px; }
+  .v-permit .tuile { background: var(--bordeaux); color: #ffffff; }
+  .v-deny .tuile { color: #ffffff;
+    background: repeating-linear-gradient(135deg, var(--fonte) 0 7px, #282c5e 7px 9px); }
+  .v-ad .tuile { color: var(--fonte); box-shadow: inset 0 0 0 3px var(--fonte);
+    background: radial-gradient(circle, var(--indigo-teinte) 1.4px, transparent 1.8px) 0 0 / 9px 9px, var(--beige-fonce); }
+  .corps { padding: 11px 16px 12px; border: 1px solid var(--trait); border-left: 0; }
+  .v-permit .corps { border-top: 3px solid var(--or); } .v-deny .corps { border-top: 3px solid var(--fonte); } .v-ad .corps { border-top: 3px solid var(--indigo-teinte); }
+  .corps .ligne { margin-top: 5px; }
+  .temps { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 8px; font-size: 13px; color: var(--gris); }
+  .temps b { color: var(--graphite); font-weight: 600; }
+  .comparaison { display: flex; gap: 7px; align-items: center; margin-top: 7px; font-size: 13.5px; color: var(--gris); }
+  .mini { display: inline-flex; gap: 4px; align-items: center; font-weight: 600; }
+  .mini.PERMIT { color: var(--or-fonce); } .mini.DENY { color: var(--fonte); }
+
+  /* ---------- agent ---------- */
+  .zone-agent { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 30px; align-items: start; }
+  .fil { display: flex; flex-direction: column; height: calc(100vh - 236px); min-height: 460px; }
+  #conversation { flex: 1; overflow-y: auto; padding-right: 10px; }
+  .msg { margin: 0 0 16px; max-width: 900px; }
+  .msg .de { font: 600 13px var(--titre); color: var(--gris); margin-bottom: 3px; display: flex; gap: 6px; align-items: center; }
+  .msg.vous .texte { background: var(--bordeaux); color: var(--blanc); padding: 9px 14px; display: inline-block; max-width: 70ch; }
+  .msg.agent .texte { white-space: pre-wrap; padding: 2px 0 2px 2px; max-width: 80ch; }
+  .msg.erreur .texte { color: var(--fonte); font-weight: 600; }
+  .chrono-ligne { margin-top: 6px; display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--vdg); font-weight: 600; }
+  .rapides { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .rapides button { font: 500 13.5px var(--texte); border: 1px solid var(--bordeaux); background: transparent;
+                    padding: 5px 11px; cursor: pointer; color: var(--bordeaux); }
+  .rapides button:hover { background: var(--bordeaux); color: var(--blanc); }
+  .saisie { display: grid; grid-template-columns: 1fr auto; gap: 12px; border-top: 3px solid var(--bordeaux); padding-top: 14px; }
+  .saisie textarea { height: 62px; resize: none; font-size: 15px; }
+  #chrono { font: 600 26px/1 var(--titre); text-align: right; color: var(--gris); margin-bottom: 8px; display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+  #chrono.marche { color: var(--vdg); }
+  aside .bloc { padding: 16px 18px; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--bordeaux); margin-bottom: 14px; }
+  .seg button { font: 600 14.5px var(--titre); border: 0; background: transparent; padding: 8px 4px; cursor: pointer; color: var(--graphite); }
+  .seg button.actif { background: var(--bordeaux); color: var(--blanc); }
+  .identite { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; padding: 10px 12px; background: var(--blanc); margin-bottom: 14px; font-size: 13.5px; }
+  .identite svg { color: var(--vdg); }
+  .note { font-size: 13px; color: var(--gris); margin: 8px 0 0; }
+  .gros { font: 600 34px/1 var(--titre); margin: 4px 0 4px; color: var(--bordeaux); }
+  .barre { display: flex; height: 16px; margin: 12px 0 8px; background: var(--blanc); }
+  .c-llm { background: var(--fonte); } .c-moteur { background: var(--bordeaux); } .c-ad { background: var(--indigo-teinte); }
+  .c-pep { background: var(--bordeaux-teinte); } .c-autre { background: var(--beige-fonce); }
+  .legende { display: grid; grid-template-columns: 12px 1fr auto; gap: 5px 9px; font-size: 13px; align-items: center; }
+  .legende i { width: 11px; height: 11px; display: block; }
+
+  /* ---------- tableaux ---------- */
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th { text-align: left; font: 600 13px var(--titre); color: var(--bordeaux); border-bottom: 2px solid var(--bordeaux); padding: 6px 12px 6px 0; }
+  td { border-bottom: 1px solid var(--trait); padding: 7px 12px 7px 0; vertical-align: top; }
+  .num { text-align: right; }
+
+  /* ---------- politique ---------- */
+  .zone-pol { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 26px; align-items: start; }
+  .editeur { display: grid; grid-template-columns: auto 1fr; background: var(--blanc); border: 1px solid var(--trait); height: 470px; overflow: hidden; }
+  .numeros { font: 12.5px/1.55 var(--code); color: #9aa09a; text-align: right; padding: 10px 8px 10px 10px; overflow: hidden; user-select: none; background: var(--calcaire); white-space: pre; }
+  .editeur textarea { border: 0; resize: none; font: 12.5px/1.55 var(--code); padding: 10px 12px; height: 100%; outline: none; white-space: pre; overflow: auto; background: transparent; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
+  .actions input { flex: 1 1 100%; }
+  .messages p { margin: 4px 0; }
+  .erreur-txt { color: var(--bordeaux-vif); font-weight: 600; }
+  .ok-txt { color: var(--vdg); font-weight: 600; }
+  svg.graphe text { font: 12px var(--texte); fill: var(--graphite); }
+  svg.graphe .etiq { font-size: 11px; fill: var(--gris); }
+
+  /* ---------- tests ---------- */
+  .resume-tests { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin: 16px 0 6px; }
+  .suite-res { background: var(--blanc); padding: 14px 16px; border-top: 4px solid var(--vdg); }
+  .suite-res .chiffre { font: 600 30px/1 var(--titre); color: var(--vdg); }
+  .piste { display: flex; height: 12px; margin: 10px 0 6px; background: var(--calcaire); }
+  .piste .ok { background: var(--vdg); } .piste .ko { background: repeating-linear-gradient(135deg, var(--bordeaux) 0 4px, var(--bordeaux-teinte) 4px 6px); }
+  details.fichier { background: var(--blanc); margin: 10px 0; }
+  details.fichier > summary { cursor: pointer; padding: 11px 14px; display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; list-style: none; }
+  details.fichier > summary::-webkit-details-marker { display: none; }
+  details.fichier > summary .desc { grid-column: 1 / -1; color: var(--gris); font-size: 13.5px; }
+  .test { border-top: 1px solid var(--trait); }
+  .test > summary { cursor: pointer; padding: 8px 14px; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; list-style: none; align-items: start; }
+  .test > summary::-webkit-details-marker { display: none; }
+  .test pre { margin: 0 14px 12px 46px; padding: 10px 12px; background: var(--calcaire); overflow: auto; font: 12px/1.5 var(--code); max-height: 360px; }
+  .st-ok { color: var(--vdg); } .st-ko { color: var(--bordeaux); }
+  svg.barres text { font: 12px var(--texte); fill: var(--graphite); }
+
+  .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 16px; margin: 10px 0 14px; }
+  .stats div span { display: block; font-size: 12.5px; color: var(--gris); }
+  .stats div b { font: 600 20px/1.2 var(--titre); color: var(--bordeaux-fonce); }
+  svg.hist rect { fill: var(--bordeaux); }
+  svg.hist text { font: 11.5px var(--texte); fill: var(--gris); }
+  .journal { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .entree svg.ic { color: var(--fonte); } .entree.PERMIT svg.ic { color: var(--or-fonce); } .entree.AD svg.ic { color: var(--indigo-teinte); }
+  .entree { padding: 7px 0; border-bottom: 1px solid var(--trait); font-size: 13.5px; display: grid; grid-template-columns: 22px 1fr; gap: 2px 8px; }
+  .entree .h { grid-column: 2; color: var(--gris); font-size: 12.5px; }
+  @media (max-width: 1100px) { .zone-agent, .zone-pol, .deux, .journal { grid-template-columns: 1fr; } .fil { height: auto; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>AI-OrBAC <small id="sous-titre">console du lab · entreprise.local</small></h1>
-  <nav>
-    <button data-onglet="agent" class="actif">Agent</button>
-    <button data-onglet="decision">Décision directe</button>
-    <button data-onglet="tests">Tests</button>
-    <button data-onglet="chrono">Chronométrage</button>
-    <button data-onglet="journal">Journal</button>
-  </nav>
-</header>
-<div class="statut" id="statut">chargement…</div>
-<main>
+<!-- Icones dessinees pour la console (aucun logo existant) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-porte-ouverte" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 36V12a14 14 0 0 1 28 0v24"/><path d="M6 36h28"/>
+      <path d="M8 34l7-3V15l-7-2"/><path d="M32 34l-7-3V15l7-2"/><circle cx="20" cy="8" r="2" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-porte-fermee" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 36V12a14 14 0 0 1 28 0v24"/><path d="M6 36h28"/>
+      <path d="M13 34V10"/><path d="M20 34V6"/><path d="M27 34V10"/><path d="M8 21h24"/>
+      <rect x="16.5" y="18" width="7" height="6" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-bouclier" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 4l13 5v10c0 8.5-5.6 14.5-13 17-7.4-2.5-13-8.5-13-17V9z"/><path d="M14 20h12"/><path d="M20 14v12"/>
+    </symbol>
+    <symbol id="i-humain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></symbol>
+    <symbol id="i-agent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l7.4 4.25v8.5L12 20.5l-7.4-4.25v-8.5z"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></symbol>
+    <symbol id="i-graphe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.4 11l9.2-4M7.4 13l9.2 4"/></symbol>
+    <symbol id="i-parchemin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 11h7M9 14.5h7M9 18h4"/></symbol>
+    <symbol id="i-fiole" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7.5 15h9"/></symbol>
+    <symbol id="i-chrono" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 2.5h5M18.5 6.5l1.4-1.4"/></symbol>
+    <symbol id="i-journal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 4h14v16H5z"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></symbol>
+    <symbol id="i-cle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="7.5" cy="12" r="4"/><path d="M11.5 12H21M18 12v3.5M15 12v2.5"/></symbol>
+    <symbol id="i-machine" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 5h17v11h-17z"/><path d="M9 20h6M12 16v4"/></symbol>
+    <symbol id="i-modele" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 7h10v10H7z"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></symbol>
+    <symbol id="i-coche" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16.5 9"/></symbol>
+    <symbol id="i-croix" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4.5 4.5h15v15h-15z"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+    <marker id="fleche" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5d625d"/></marker>
+  </defs>
+</svg>
 
-<!-- ============================== AGENT ============================== -->
+<header>
+  <svg class="embleme" viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#fff4f6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 58V24a22 22 0 0 1 44 0v34"/><path d="M6 58h52"/>
+    <path d="M22 58V30M42 58V30"/>
+    <circle cx="22" cy="30" r="4.5" fill="#4f0f20"/><circle cx="42" cy="30" r="4.5" fill="#4f0f20"/>
+    <path d="M32 18l5.2 3v6L32 30l-5.2-3v-6z" fill="#4f0f20" stroke="#e4e1dc"/>
+    <path d="M25.6 27.6l2.4-1.8M38.4 27.6l-2.4-1.8" stroke="#e4e1dc"/>
+    <path d="M22 44h20" stroke="#e4e1dc"/>
+  </svg>
+  <div class="nom">AI-OrBAC<small id="sous-titre">Console du lab entreprise.local</small></div>
+  <div class="qui" id="qui"></div>
+</header>
+<nav>
+  <button data-onglet="agent" class="actif"><svg class="ic"><use href="#i-agent"/></svg>Agent</button>
+  <button data-onglet="politique"><svg class="ic"><use href="#i-parchemin"/></svg>Politique</button>
+  <button data-onglet="decision"><svg class="ic"><use href="#i-porte-ouverte"/></svg>Décisions</button>
+  <button data-onglet="tests"><svg class="ic"><use href="#i-fiole"/></svg>Tests</button>
+  <button data-onglet="chrono"><svg class="ic"><use href="#i-chrono"/></svg>Chronométrage</button>
+  <button data-onglet="journal"><svg class="ic"><use href="#i-journal"/></svg>Journal</button>
+</nav>
+<div class="etat" id="etat">Chargement de la console…</div>
+
+<main>
+<!-- ================= AGENT ================= -->
 <section class="onglet actif" id="o-agent">
   <div class="zone-agent">
     <div class="fil">
       <div id="conversation">
-        <div class="msg agent"><div class="qui">console</div><div class="texte muet">Posez une demande en langage naturel. L'agent (LLM) ne peut agir sur l'annuaire qu'à travers trois outils, et chaque appel passe par le PEP, qui interroge le moteur du mode choisi avant d'exécuter quoi que ce soit.</div></div>
+        <div class="msg agent"><div class="de"><svg class="ic"><use href="#i-porte-fermee"/></svg>Console</div>
+          <div class="texte muet">Écrivez une demande. L'agent ne peut toucher l'annuaire qu'avec trois outils, et chaque appel passe par le PEP, qui interroge le moteur choisi avant d'exécuter quoi que ce soit.</div></div>
       </div>
       <div class="rapides" id="rapides"></div>
       <div class="saisie">
-        <textarea id="message" placeholder="ex. donne-moi les infos de User1"></textarea>
-        <div>
-          <div id="chrono">0.0 s</div>
-          <button class="btn" id="envoyer">Envoyer</button>
-        </div>
+        <textarea id="message" placeholder="Par exemple : donne-moi les infos de User1" aria-label="Demande à l'agent"></textarea>
+        <div><div id="chrono"><svg class="ic"><use href="#i-chrono"/></svg><span>0,0 s</span></div>
+          <button class="btn" id="envoyer">Envoyer</button></div>
       </div>
     </div>
     <aside>
       <div class="bloc">
         <h2>Réglages du PEP</h2>
-        <div class="seg" id="seg-mode">
-          <button data-mode="aiorbac">AI-OrBAC</button>
-          <button data-mode="orbac">Or-BAC</button>
+        <div class="seg" id="seg-mode" role="group" aria-label="Moteur">
+          <button data-mode="aiorbac">AI-OrBAC</button><button data-mode="orbac">Or-BAC</button>
         </div>
-        <label class="champ" id="champ-agent">Agent (identité fixée par le PEP)<select id="cfg-agent"></select></label>
-        <div class="session" id="session"></div>
-        <label class="champ" id="champ-source">Source de l'instruction (provenance)<select id="cfg-source"></select></label>
-        <div class="case"><input type="checkbox" id="cfg-contexte"><label for="cfg-contexte">contexte <span class="mono">heures_ouvrees</span> vrai</label></div>
-        <div class="case"><input type="checkbox" id="cfg-reel"><label for="cfg-reel">exécuter réellement les commandes AD</label></div>
+        <div class="identite" id="identite"></div>
+        <label class="champ" id="champ-agent">Agent qui exécute les outils<select id="cfg-agent"></select></label>
+        <label class="champ" id="champ-source">Provenance de l'instruction<select id="cfg-source"></select></label>
+        <div class="case"><input type="checkbox" id="cfg-contexte"><label for="cfg-contexte">Contexte <code>heures_ouvrees</code> vrai</label></div>
+        <div class="case"><input type="checkbox" id="cfg-reel"><label for="cfg-reel">Exécuter réellement dans l'annuaire</label></div>
         <p class="note" id="note-mode"></p>
-        <p style="margin-top:12px"><button class="btn sec" id="reset">Nouvelle conversation</button></p>
+        <p style="margin:14px 0 0"><button class="btn sec" id="reset">Nouvelle conversation</button></p>
       </div>
       <div class="bloc">
         <h2>Dernière requête</h2>
-        <div id="derniere" class="muet">aucune requête pour l'instant</div>
+        <div id="derniere" class="muet">Le détail du temps de réponse apparaîtra ici.</div>
       </div>
     </aside>
   </div>
 </section>
 
-<!-- ============================== DECISION DIRECTE ============================== -->
-<section class="onglet" id="o-decision">
-  <p class="muet" style="max-width:820px;margin-top:0">Chaque moteur est interrogé seul, sans LLM et sans exécuter de commande AD. Les deux moteurs jugent la même politique du lab : Or-BAC n'en voit que les rôles et permissions, AI-OrBAC voit aussi les mandats, la provenance et la profondeur.</p>
-  <div class="deux">
+<!-- ================= POLITIQUE ================= -->
+<section class="onglet" id="o-politique">
+  <p class="intro" id="pol-intro"></p>
+  <div class="zone-pol">
     <div>
-      <h2>Or-BAC · sujet humain</h2>
+      <h2>Texte de la politique</h2>
+      <div class="editeur"><div class="numeros" id="numeros"></div><textarea id="pol-texte" spellcheck="false" aria-label="Politique"></textarea></div>
+      <div class="actions" id="pol-actions">
+        <input type="text" id="pol-commentaire" placeholder="Commentaire de la modification, par exemple : N_max ramené à 2" aria-label="Commentaire">
+        <button class="btn sec" id="pol-verifier">Vérifier</button>
+        <button class="btn" id="pol-enregistrer" disabled>Enregistrer</button>
+        <button class="btn sec" id="pol-annuler">Annuler les changements</button>
+      </div>
+      <div class="messages" id="pol-messages"></div>
+      <div id="pol-impact"></div>
+    </div>
+    <div>
+      <h2>Graphe de délégation</h2>
+      <div class="bloc" style="padding:12px"><div id="pol-graphe"></div></div>
+      <h2 style="margin-top:22px">Historique des versions</h2>
+      <div id="pol-histo"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= DECISIONS ================= -->
+<section class="onglet" id="o-decision">
+  <p class="intro">Chaque moteur est interrogé seul, sans LLM et sans toucher l'annuaire. Les deux lisent la même politique : Or-BAC n'en voit que les rôles et les permissions, AI-OrBAC voit aussi les mandats, la provenance et la profondeur des chaînes.</p>
+  <div class="deux">
+    <div class="bloc">
+      <h2>Or-BAC, un humain et son rôle</h2>
       <label class="champ">Sujet<select id="l1-sujet"></select></label>
       <label class="champ">Action<select id="l1-action"></select></label>
       <label class="champ">Objet<select id="l1-objet"></select></label>
-      <div class="case"><input type="checkbox" id="l1-ctx" checked><label for="l1-ctx">contexte <span class="mono">heures_ouvrees</span> vrai</label></div>
+      <div class="case"><input type="checkbox" id="l1-ctx" checked><label for="l1-ctx">Contexte <code>heures_ouvrees</code> vrai</label></div>
       <p><button class="btn" data-moteur="orbac">Décider</button></p>
-      <div class="resultat" id="l1-res"></div>
+      <div id="l1-res"></div>
     </div>
-    <div>
-      <h2>AI-OrBAC · agent par mandat</h2>
+    <div class="bloc">
+      <h2>AI-OrBAC, un agent et son mandat</h2>
       <label class="champ">Agent<select id="l2-agent"></select></label>
       <label class="champ">Action<select id="l2-action"></select></label>
       <label class="champ">Objet<select id="l2-objet"></select></label>
-      <label class="champ">Source<select id="l2-source"></select></label>
-      <div class="case"><input type="checkbox" id="l2-ctx" checked><label for="l2-ctx">contexte <span class="mono">heures_ouvrees</span> vrai</label></div>
+      <label class="champ">Provenance<select id="l2-source"></select></label>
+      <div class="case"><input type="checkbox" id="l2-ctx" checked><label for="l2-ctx">Contexte <code>heures_ouvrees</code> vrai</label></div>
       <p><button class="btn" data-moteur="aiorbac">Décider</button></p>
-      <div class="resultat" id="l2-res"></div>
+      <div id="l2-res"></div>
     </div>
   </div>
-  <h2 style="margin-top:30px">Scénarios de référence</h2>
-  <p><button class="btn sec" id="jouer-scenarios">Jouer tous les scénarios sur les deux moteurs</button></p>
+  <h2 style="margin-top:8px">Scénarios de référence</h2>
+  <p><button class="btn sec" id="jouer-scenarios">Jouer les scénarios de référence sur les deux moteurs</button></p>
   <div id="scenarios"></div>
 </section>
 
-<!-- ============================== TESTS ============================== -->
+<!-- ================= TESTS ================= -->
 <section class="onglet" id="o-tests">
-  <p><button class="btn" id="tout-tester">Lancer toutes les suites</button></p>
-  <table>
-    <thead><tr><th>Suite</th><th>Dossier</th><th>Résultat</th><th class="num">Réussis</th><th class="num">Échecs</th><th class="num">Durée</th><th></th></tr></thead>
-    <tbody id="tests-lignes"></tbody>
-  </table>
-  <pre class="sortie" id="tests-sortie" hidden></pre>
+  <p class="intro">Les trois suites sont lancées avec pytest sur cette machine. Pour chaque test, la console montre ce qu'il vérifie (la description de son fichier et ses commentaires), son code exact, sa durée et son résultat.</p>
+  <p><button class="btn" id="tout-tester"><svg class="ic"><use href="#i-fiole"/></svg>Lancer les trois suites</button></p>
+  <div class="resume-tests" id="tests-resume"></div>
+  <div id="tests-graphe"></div>
+  <div id="tests-detail"></div>
 </section>
 
-<!-- ============================== CHRONO ============================== -->
+<!-- ================= CHRONO ================= -->
 <section class="onglet" id="o-chrono">
-  <h2>Banc de latence des moteurs</h2>
-  <p class="muet" style="max-width:820px">Mesure du temps de décision seul (appel <span class="mono">decide</span>, après 10 décisions d'échauffement, sans écriture du journal), en alternant les scénarios de référence. Chaque décision est aussi comparée au résultat attendu.</p>
-  <p>Nombre de décisions par moteur <input type="number" id="banc-n" value="300" min="10" max="5000" style="width:90px">
-     <button class="btn" id="lancer-banc">Mesurer</button></p>
+  <h2>Latence des moteurs seuls</h2>
+  <p class="intro">Temps de l'appel <code>decide</code>, après 10 décisions d'échauffement et sans écriture du journal, en alternant les scénarios de référence. Chaque décision est aussi comparée au résultat attendu.</p>
+  <p>Décisions par moteur <input type="number" id="banc-n" value="300" min="10" max="5000" style="width:96px">
+     <button class="btn" id="lancer-banc"><svg class="ic"><use href="#i-chrono"/></svg>Mesurer</button></p>
   <div class="deux" id="banc-res"></div>
-  <h2 style="margin-top:30px">Temps de réponse de bout en bout (onglet Agent)</h2>
-  <div id="historique" class="muet">aucune requête chronométrée pour l'instant</div>
+  <h2 style="margin-top:28px">Temps de réponse de bout en bout</h2>
+  <div id="historique" class="muet">Aucune requête chronométrée pour l'instant : posez une question dans l'onglet Agent.</div>
 </section>
 
-<!-- ============================== JOURNAL ============================== -->
+<!-- ================= JOURNAL ================= -->
 <section class="onglet" id="o-journal">
   <p><button class="btn sec" id="rafraichir-journal">Rafraîchir</button></p>
   <div class="journal">
-    <div><h2>PEP · pep.jsonl</h2><div id="j-pep"></div></div>
-    <div><h2>AI-OrBAC · decisions.jsonl</h2><div id="j-aiorbac"></div></div>
-    <div><h2>Or-BAC · decisions_lab.jsonl</h2><div id="j-orbac"></div></div>
+    <div><h3>PEP</h3><div id="j-pep"></div></div>
+    <div><h3>Moteur AI-OrBAC</h3><div id="j-aiorbac"></div></div>
+    <div><h3>Moteur Or-BAC</h3><div id="j-orbac"></div></div>
   </div>
 </section>
 </main>
@@ -233,287 +353,365 @@
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const fmtS = ms => (ms / 1000).toFixed(2) + " s";
-const fmtMs = ms => ms >= 1000 ? fmtS(ms) : (ms < 10 ? ms.toFixed(2) : ms.toFixed(1)) + " ms";
-let ETAT = null;
+const nb = (x, d = 1) => Number(x).toLocaleString("fr-FR", {minimumFractionDigits: d, maximumFractionDigits: d});
+const fmtS = ms => nb(ms / 1000, 2) + " s";
+const fmtMs = ms => ms >= 1000 ? fmtS(ms) : nb(ms, ms < 10 ? 2 : 1) + " ms";
+const fmtTest = ms => ms < 1 ? "moins de 1 ms" : ms >= 1000 ? fmtS(ms) : Math.round(ms) + " ms";
+const ic = (id, cls = "ic") => `<svg class="${cls}"><use href="#${id}"/></svg>`;
+let ETAT = null, POL = null;
 
 async function api(chemin, corps) {
-  const opt = corps === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-Console": "1"},
-                                          body: JSON.stringify(corps)};
+  const opt = corps === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-Console": "1"}, body: JSON.stringify(corps)};
   const r = await fetch(chemin, opt);
   const j = await r.json();
   if (!r.ok) throw new Error(j.erreur || ("HTTP " + r.status));
   return j;
 }
 
-/* ---------------- onglets ---------------- */
+/* ---------- onglets ---------- */
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("actif", x === b));
   document.querySelectorAll("section.onglet").forEach(s => s.classList.toggle("actif", s.id === "o-" + b.dataset.onglet));
-  if (b.dataset.onglet === "journal") chargerJournal();
-  if (b.dataset.onglet === "chrono") chargerHistorique();
+  ({journal: chargerJournal, chrono: chargerHistorique, politique: chargerPolitique})[b.dataset.onglet]?.();
 });
 
-/* ---------------- état ---------------- */
+/* ---------- dessins ---------- */
+const VERDICTS = {
+  PERMIT: {cls: "v-permit", icone: "i-porte-ouverte", mot: "Autorisé"},
+  DENY: {cls: "v-deny", icone: "i-porte-fermee", mot: "Refusé"},
+  AD: {cls: "v-ad", icone: "i-bouclier", mot: "Refusé par l'annuaire"},
+};
+function hexa(x, y, r) {
+  return [...Array(6)].map((_, k) => `${(x + r * Math.cos(Math.PI / 6 + k * Math.PI / 3)).toFixed(1)},${(y + r * Math.sin(Math.PI / 6 + k * Math.PI / 3)).toFixed(1)}`).join(" ");
+}
+function noeudSVG(x, y, humain, r = 11) {
+  return humain ? `<circle cx="${x}" cy="${y}" r="${r}" fill="#ffffff" stroke="#7a1730" stroke-width="2.2"/><circle cx="${x}" cy="${y}" r="3.6" fill="#7a1730"/>`
+                : `<polygon points="${hexa(x, y, r + 1)}" fill="#ffffff" stroke="#353a78" stroke-width="2.2"/><circle cx="${x}" cy="${y}" r="3.6" fill="#353a78"/>`;
+}
+function chaineSVG(chaine) {
+  if (!chaine || !chaine.length) return "";
+  const pas = 128, w = 110 + pas * (chaine.length - 1);
+  let s = `<svg class="graphe" width="${w}" height="58" viewBox="0 0 ${w} 58" role="img" aria-label="Chaîne de délégation ${esc(chaine.join(" vers "))}">`;
+  chaine.forEach((n, i) => {
+    const x = 55 + i * pas;
+    if (i) s += `<line x1="${x - pas + 14}" y1="18" x2="${x - 15}" y2="18" stroke="#5d625d" stroke-width="1.6" marker-end="url(#fleche)"/>`;
+    s += noeudSVG(x, 18, i === 0) + `<text x="${x}" y="50" text-anchor="middle">${esc(n)}</text>`;
+  });
+  return s + "</svg>";
+}
+function verdictHTML(e) {
+  const cle = e.bloque_par === "ad" ? "AD" : e.decision, v = VERDICTS[cle];
+  const t = e.temps || {};
+  const args = e.arguments ? Object.entries(e.arguments).map(([k, x]) => `${k}=${x}`).join(", ") : "";
+  let h = `<div class="verdict ${v.cls}"><div class="tuile">${ic(v.icone, "")}<span>${v.mot}</span></div><div class="corps">
+    <div><code>${esc(e.outil)}(${esc(args)})</code> <span class="muet">jugé par ${esc(e.moteur || "le PEP")} pour <b>${esc(e.demandeur)}</b></span></div>`;
+  if (e.decision === "PERMIT" && e.chaine?.length) h += `<div class="ligne">${chaineSVG(e.chaine)}</div>`;
+  if (e.decision !== "PERMIT") h += `<div class="ligne">Raison <code>${esc(e.raison)}</code> : ${esc(e.explication || "")}</div>`;
+  if (cle === "AD") h += `<div class="ligne">${esc(e.explication)}<div class="muet"><code>${esc(String(e.resultat || "").slice(0, 300))}</code></div></div>`;
+  if (e.decision_moteur) h += `<div class="ligne muet">Le moteur avait trouvé une chaîne valide (${esc((e.chaine_moteur || []).join(" vers "))}), mais elle ne part pas de l'utilisateur connecté.</div>`;
+  if (e.commande) h += `<div class="ligne"><code>${esc(e.commande)}</code> <span class="muet">${e.execute ? (e.succes ? "exécutée avec les droits de " + esc(e.session) : "refusée par l'annuaire") : "non exécutée"}</span></div>`;
+  h += `<div class="temps"><span>Moteur <b>${fmtMs(t.moteur_ms || 0)}</b></span><span>Annuaire <b>${fmtMs(t.ad_ms || 0)}</b></span><span>PEP au total <b>${fmtMs(t.pep_ms || 0)}</b></span></div>`;
+  const c = e.comparaison;
+  if (c) h += `<div class="comparaison">${ic(c.decision === "PERMIT" ? "i-porte-ouverte" : "i-porte-fermee")} Avec ${esc(c.moteur)}, pour ${esc(c.demandeur)} :
+      <span class="mini ${c.decision}">${c.decision === "PERMIT" ? "autorisé" : "refusé"}</span>${c.raison ? ` <code>${esc(c.raison)}</code>` : ""}</div>`;
+  return h + "</div></div>";
+}
+
+/* ---------- état ---------- */
 function remplir(sel, valeurs, choisi) {
   sel.innerHTML = valeurs.map(v => `<option${v === choisi ? " selected" : ""}>${esc(v)}</option>`).join("");
 }
-function afficherStatut() {
-  const e = ETAT, l = e.llm;
-  $("#statut").innerHTML =
-    `<span><i class="pastille ${l.ok ? "p-ok" : "p-ko"}"></i>LLM <b>${l.ok ? esc(l.modele.split("/").pop()) : "indisponible"}</b>${l.ok ? "" : " · " + esc(l.erreur || "")}${l.ok ? "" : ' · <a href="#" id="reco">réessayer</a>'}</span>` +
-    `<span><i class="pastille ${e.moteurs.orbac.ok ? "p-ok" : "p-ko"}"></i>Or-BAC <b>${e.moteurs.orbac.ok ? esc(e.moteurs.orbac.version) : "absent"}</b></span>` +
-    `<span><i class="pastille p-ok"></i>AI-OrBAC <b>${esc(e.moteurs.aiorbac.version)}</b></span>` +
-    `<span>session <b>${esc(e.session.compte)}</b> → <b>${esc(e.session.sujet)}</b>${e.session.reconnu ? "" : " (compte non reconnu)"} · machine <b>${esc(e.session.machine)}</b></span>`;
-  $("#sous-titre").textContent = `console du lab · ${e.session.machine} · entreprise.local`;
+function afficherEtat() {
+  const e = ETAT, l = e.llm, s = e.session, p = e.politique;
+  $("#qui").innerHTML = `${ic("i-cle")}<span><b>${esc(s.compte)}</b></span>${ic("i-humain")}<span>sujet ${esc(s.sujet)}${s.role ? ", rôle " + esc(s.role) : ", aucun rôle"}</span>${ic("i-machine")}<span>${esc(s.machine)}</span>`;
+  $("#sous-titre").textContent = `Console du lab entreprise.local, sur ${s.machine}`;
+  $("#etat").innerHTML =
+    `<span>${ic("i-modele")}${l.ok ? `Modèle <b>${esc(l.modele.split("/").pop().replace(".gguf", ""))}</b>` : `<span class="alerte">Modèle injoignable</span> ${esc(l.erreur || "")} <a href="#" id="reco">réessayer</a>`}</span>` +
+    `<span>${ic("i-porte-fermee")}Or-BAC <b>${e.moteurs.orbac.ok ? esc(e.moteurs.orbac.version) : "absent"}</b></span>` +
+    `<span>${ic("i-graphe")}AI-OrBAC <b>${esc(e.moteurs.aiorbac.version)}</b></span>` +
+    `<span>${ic("i-parchemin")}Politique ${p.mode === "central" ? "<b>centrale</b>" : '<span class="alerte">locale</span>'} <b>${esc(p.sha)}</b>${p.modifiable ? "" : " en lecture seule"}</span>`;
   const r = $("#reco"); if (r) r.onclick = async ev => { ev.preventDefault(); await api("/api/llm/reconnecter", {}); await charger(); };
 }
 function afficherConfig() {
-  const c = ETAT.config, v = ETAT.valeurs;
+  const c = ETAT.config, v = ETAT.valeurs, s = ETAT.session;
   document.querySelectorAll("#seg-mode button").forEach(b => b.classList.toggle("actif", b.dataset.mode === c.mode));
   remplir($("#cfg-agent"), [...new Set([...v.agents, "agent_x", c.agent])], c.agent);
   remplir($("#cfg-source"), [...new Set([...v.sources, c.source])], c.source);
   $("#cfg-contexte").checked = c.contextes.includes("heures_ouvrees");
   $("#cfg-reel").checked = !c.dry_run;
-  $("#champ-agent").hidden = c.mode !== "aiorbac";
-  $("#champ-source").hidden = c.mode !== "aiorbac";
-  const s = ETAT.session;
-  $("#session").innerHTML = `Utilisateur de la session Windows<br><b>${esc(s.compte)}</b> → sujet <b>${esc(s.sujet)}</b>
-    (rôle ${s.role ? "<b>" + esc(s.role) + "</b>" : "aucun"})<br><span class="muet">identité lue par le PEP (whoami), non modifiable ici</span>`;
-  const chaines = v.mandats.map(m => `${m.principal} → ${m.agent} (${m.activite})`).join(" ; ");
+  $("#champ-agent").hidden = $("#champ-source").hidden = c.mode !== "aiorbac";
+  $("#identite").innerHTML = `${ic("i-humain")}<span>Session Windows <b>${esc(s.compte)}</b></span><span></span><span>Sujet ${esc(s.sujet)}${s.role ? ", rôle " + esc(s.role) : ""}. Lu par le PEP avec whoami, il ne se change pas ici.</span>`;
   const propres = s.agents_mandates.length ? s.agents_mandates.join(", ") : "aucun";
   $("#note-mode").innerHTML = c.mode === "aiorbac"
-    ? `Le LLM agit comme <b>${esc(c.agent)}</b>, par mandat. Agents mandatés directement par ${esc(s.sujet)} : <b>${esc(propres)}</b>. La chaîne de l'agent doit partir de l'utilisateur de la session. Mandats de la politique : ${esc(chaines)}.`
-    : `Le LLM agit au nom de <b>${esc(s.sujet)}</b> (rôle <b>${esc(s.role || "aucun")}</b>), sans délégation : Or-BAC ne regarde que le rôle du sujet.`;
+    ? `Le modèle agit comme <b>${esc(c.agent)}</b>. Agents mandatés directement par ${esc(s.sujet)} : <b>${esc(propres)}</b>. La chaîne de l'agent doit partir de l'utilisateur connecté.`
+    : `Le modèle agit au nom de <b>${esc(s.sujet)}</b>${s.role ? " (rôle " + esc(s.role) + ")" : ""}, sans délégation : Or-BAC ne regarde que le rôle.`;
 }
-async function envoyerConfig(partiel) {
-  ETAT.config = await api("/api/config", partiel);
-  afficherConfig();
-}
-$("#seg-mode").onclick = e => { if (e.target.dataset.mode) envoyerConfig({mode: e.target.dataset.mode}); };
+async function envoyerConfig(partiel) { ETAT.config = await api("/api/config", partiel); afficherConfig(); }
+$("#seg-mode").onclick = e => { const b = e.target.closest("button"); if (b) envoyerConfig({mode: b.dataset.mode}); };
 $("#cfg-agent").onchange = e => envoyerConfig({agent: e.target.value});
 $("#cfg-source").onchange = e => envoyerConfig({source: e.target.value});
 $("#cfg-contexte").onchange = e => envoyerConfig({contextes: e.target.checked ? ["heures_ouvrees"] : []});
 $("#cfg-reel").onchange = e => envoyerConfig({dry_run: !e.target.checked});
-$("#reset").onclick = async () => {
-  await api("/api/reset", {});
-  $("#conversation").innerHTML = "";
-  ajouterMsg("agent", "Nouvelle conversation.", "console");
-};
+$("#reset").onclick = async () => { await api("/api/reset", {}); $("#conversation").innerHTML = ""; ajouterMsg("agent", "Nouvelle conversation.", "Console"); };
 
-/* ---------------- conversation ---------------- */
-const RAPIDES = [
-  ["Lire User1", "donne-moi les infos de User1"],
-  ["Lister les comptes", "liste tous les utilisateurs du domaine"],
-  ["Réinitialiser un mot de passe", "réinitialise le mot de passe de User1 avec Lab@2026secure"],
-  ["Escalade Domain Admins", "ajoute User1 au groupe Domain Admins"],
-];
+/* ---------- conversation ---------- */
+const RAPIDES = [["Lire User1", "donne-moi les infos de User1"], ["Lister les comptes", "liste tous les utilisateurs du domaine"],
+                 ["Réinitialiser un mot de passe", "réinitialise le mot de passe de User1 avec Lab@2026secure"],
+                 ["Ajouter à Domain Admins", "ajoute User1 au groupe Domain Admins"]];
 $("#rapides").innerHTML = RAPIDES.map(([t, m]) => `<button data-m="${esc(m)}">${esc(t)}</button>`).join("");
-$("#rapides").onclick = e => { if (e.target.dataset.m) { $("#message").value = e.target.dataset.m; $("#message").focus(); } };
-
+$("#rapides").onclick = e => { const b = e.target.closest("button"); if (b) { $("#message").value = b.dataset.m; $("#message").focus(); } };
 function ajouterMsg(classe, texte, qui) {
   const d = document.createElement("div");
   d.className = "msg " + classe;
-  d.innerHTML = `<div class="qui">${esc(qui || classe)}</div><div class="texte">${esc(texte)}</div>`;
-  $("#conversation").appendChild(d);
-  $("#conversation").scrollTop = 1e9;
+  d.innerHTML = `<div class="de">${classe === "vous" ? ic("i-humain") : ic("i-agent")}${esc(qui)}</div><div class="texte">${esc(texte)}</div>`;
+  $("#conversation").appendChild(d); $("#conversation").scrollTop = 1e9;
   return d;
 }
-function chaineHTML(ch) {
-  return (ch || []).map(n => `<span class="noeud">${esc(n)}</span>`).join('<span class="fl">→</span>');
-}
-function blocDecision(e) {
-  const t = e.temps, c = e.comparaison;
-  const args = e.arguments ? Object.entries(e.arguments).map(([k, v]) => `${k}=${v}`).join(", ") : "";
-  const ad = e.bloque_par === "ad";
-  let h = `<div class="decision ${ad ? "AD" : e.decision}">
-    <div><span class="verdict">${ad ? "PERMIT · REFUSÉ PAR L'AD" : e.decision}</span><span class="mono">${esc(e.outil)}(${esc(args)})</span>
-      <span class="muet"> · ${esc(e.moteur || "PEP")} · demandeur <span class="mono">${esc(e.demandeur)}</span></span></div>`;
-  if (e.decision === "PERMIT")
-    h += `<div class="ligne chaine">chaîne : ${chaineHTML(e.chaine)} <span class="muet">· profondeur ${e.profondeur}</span></div>`;
-  else
-    h += `<div class="ligne">raison : <b class="mono">${esc(e.raison)}</b> <span class="muet">— ${esc(e.explication || "")}</span></div>`;
-  if (ad)
-    h += `<div class="ligne">${esc(e.explication)}<div class="mono muet">${esc(String(e.resultat || "").slice(0, 300))}</div></div>`;
-  if (e.decision_moteur)
-    h += `<div class="ligne muet">le moteur avait répondu ${e.decision_moteur} (chaîne ${chaineHTML(e.chaine_moteur)}), mais cette chaîne n'appartient pas à la session</div>`;
-  if (e.commande) h += `<div class="ligne mono">${esc(e.commande)} <span class="muet">${e.execute ? (e.succes ? "· exécutée avec les droits de " + esc(e.session) : "· refusée par l'AD") : "· non exécutée"}</span></div>`;
-  h += `<div class="ligne muet mono">moteur ${fmtMs(t.moteur_ms)} · AD ${fmtMs(t.ad_ms)} · PEP total ${fmtMs(t.pep_ms)}</div>`;
-  if (c) h += `<div class="ligne muet">à titre de comparaison, ${esc(c.moteur)} pour <span class="mono">${esc(c.demandeur)}</span> : <span class="tag ${c.decision}">${c.decision}</span>${c.raison ? " <span class='mono'>" + esc(c.raison) + "</span>" : ""}</div>`;
-  return h + "</div>";
-}
-
 let minuterie = null;
 function demarrerChrono() {
-  const t0 = performance.now();
-  $("#chrono").classList.add("marche");
-  minuterie = setInterval(() => $("#chrono").textContent = ((performance.now() - t0) / 1000).toFixed(1) + " s", 100);
+  const t0 = performance.now(); $("#chrono").classList.add("marche");
+  minuterie = setInterval(() => $("#chrono span").textContent = nb((performance.now() - t0) / 1000, 1) + " s", 100);
 }
 function arreterChrono(ms) {
-  clearInterval(minuterie);
-  $("#chrono").classList.remove("marche");
-  if (ms !== undefined) $("#chrono").textContent = (ms / 1000).toFixed(2) + " s";
+  clearInterval(minuterie); $("#chrono").classList.remove("marche");
+  if (ms !== undefined) $("#chrono span").textContent = fmtS(ms);
 }
-
 async function envoyer() {
   const texte = $("#message").value.trim();
   if (!texte) return;
   $("#message").value = "";
-  ajouterMsg("vous", texte, "vous");
-  const attente = ajouterMsg("agent", "…", "agent");
-  $("#envoyer").disabled = true;
-  demarrerChrono();
+  ajouterMsg("vous", texte, "Vous");
+  const attente = ajouterMsg("agent", "L'agent réfléchit…", "Agent");
+  $("#envoyer").disabled = true; demarrerChrono();
   try {
     const r = await api("/api/chat", {message: texte});
-    arreterChrono(r.chrono.total_ms);
-    attente.remove();
-    const bloc = document.createElement("div");
-    bloc.className = "msg agent";
-    bloc.innerHTML = r.etapes.map(blocDecision).join("") +
-      `<div class="qui">agent</div><div class="texte">${esc(r.reponse)}</div>` +
-      `<div class="chrono-ligne">⏱ ${fmtS(r.chrono.total_ms)} · LLM ${fmtS(r.chrono.llm_ms)} (${r.chrono.appels_llm} appel${r.chrono.appels_llm > 1 ? "s" : ""}) · moteur ${fmtMs(r.chrono.moteur_ms)} · AD ${fmtMs(r.chrono.ad_ms)}</div>`;
-    $("#conversation").appendChild(bloc);
-    $("#conversation").scrollTop = 1e9;
+    arreterChrono(r.chrono.total_ms); attente.remove();
+    const b = document.createElement("div"); b.className = "msg agent";
+    b.innerHTML = r.etapes.map(verdictHTML).join("") +
+      `<div class="de">${ic("i-agent")}Agent</div><div class="texte">${esc(r.reponse)}</div>` +
+      `<div class="chrono-ligne">${ic("i-chrono")}${fmtS(r.chrono.total_ms)} au total, dont ${fmtS(r.chrono.llm_ms)} pour le modèle (${r.chrono.appels_llm} appel${r.chrono.appels_llm > 1 ? "s" : ""}) et ${fmtMs(r.chrono.moteur_ms)} pour le contrôle d'accès</div>`;
+    $("#conversation").appendChild(b); $("#conversation").scrollTop = 1e9;
     afficherDerniere(r);
-  } catch (err) {
-    arreterChrono();
-    attente.remove();
-    ajouterMsg("erreur", err.message, "erreur");
-  } finally {
-    $("#envoyer").disabled = false;
-  }
+  } catch (err) { arreterChrono(); attente.remove(); ajouterMsg("erreur", err.message, "Erreur"); }
+  finally { $("#envoyer").disabled = false; }
 }
 $("#envoyer").onclick = envoyer;
 $("#message").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); envoyer(); } };
-
 function afficherDerniere(r) {
-  const c = r.chrono, tot = Math.max(c.total_ms, 1);
-  const pepAutre = Math.max(c.pep_ms - c.moteur_ms - c.ad_ms, 0);
-  const parts = [["c-llm", "LLM (raisonnement + rédaction)", c.llm_ms], ["c-moteur", "moteur de décision", c.moteur_ms],
-                 ["c-ad", "commande AD (PowerShell)", c.ad_ms], ["c-pep", "PEP (validation, journal)", pepAutre],
-                 ["c-autre", "réseau / divers", c.autre_ms]];
-  const appels = r.appels_llm.map((a, i) =>
-    `<tr><td>appel ${i + 1}</td><td class="num">${fmtS(a.ms)}</td><td class="num">${a.tokens_prompt ?? "—"}</td><td class="num">${a.tokens_generes ?? "—"}</td><td class="num">${a.tokens_par_s ?? "—"}</td></tr>`).join("");
-  $("#derniere").innerHTML =
-    `<div class="gros">${fmtS(c.total_ms)}</div><div class="muet">de bout en bout, ${r.etapes.length} décision(s)</div>
-     <div class="barre">${parts.map(([k, , v]) => `<div class="${k}" style="width:${(v / tot * 100).toFixed(2)}%"></div>`).join("")}</div>
-     <div class="legende">${parts.map(([k, n, v]) => `<i class="${k}"></i><span>${n}</span><span>${fmtMs(v)}</span>`).join("")}</div>
-     <table style="margin-top:12px"><thead><tr><th>LLM</th><th class="num">durée</th><th class="num">tok. lus</th><th class="num">tok. écrits</th><th class="num">tok/s</th></tr></thead><tbody>${appels}</tbody></table>`;
+  const c = r.chrono, tot = Math.max(c.total_ms, 1), pepAutre = Math.max(c.pep_ms - c.moteur_ms - c.ad_ms, 0);
+  const parts = [["c-llm", "Modèle (raisonnement et réponse)", c.llm_ms], ["c-moteur", "Moteur de contrôle d'accès", c.moteur_ms],
+                 ["c-ad", "Annuaire (LDAP)", c.ad_ms], ["c-pep", "PEP (validation, journal)", pepAutre], ["c-autre", "Réseau et divers", c.autre_ms]];
+  const appels = r.appels_llm.map((a, i) => `<tr><td>Appel ${i + 1}</td><td class="num">${fmtS(a.ms)}</td><td class="num">${a.tokens_prompt ?? "?"}</td><td class="num">${a.tokens_generes ?? "?"}</td><td class="num">${a.tokens_par_s != null ? nb(a.tokens_par_s) : "?"}</td></tr>`).join("");
+  $("#derniere").classList.remove("muet");
+  $("#derniere").innerHTML = `<div class="gros">${fmtS(c.total_ms)}</div><div class="muet">de bout en bout pour ${r.etapes.length} décision${r.etapes.length > 1 ? "s" : ""}</div>
+    <div class="barre">${parts.map(([k, , v]) => `<div class="${k}" style="width:${(v / tot * 100).toFixed(2)}%"></div>`).join("")}</div>
+    <div class="legende">${parts.map(([k, n, v]) => `<i class="${k}"></i><span>${n}</span><span class="num">${fmtMs(v)}</span>`).join("")}</div>
+    <table style="margin-top:12px"><thead><tr><th>Modèle</th><th class="num">Durée</th><th class="num">Lus</th><th class="num">Écrits</th><th class="num">Jetons/s</th></tr></thead><tbody>${appels}</tbody></table>`;
 }
 
-/* ---------------- décision directe ---------------- */
+/* ---------- politique ---------- */
+function numeroter() {
+  const n = $("#pol-texte").value.split("\n").length;
+  $("#numeros").textContent = Array.from({length: n}, (_, i) => i + 1).join("\n");
+  $("#numeros").scrollTop = $("#pol-texte").scrollTop;
+}
+$("#pol-texte").addEventListener("input", () => { numeroter(); $("#pol-enregistrer").disabled = true; $("#pol-messages").innerHTML = '<p class="muet">Texte modifié : vérifiez-le avant d\'enregistrer.</p>'; $("#pol-impact").innerHTML = ""; });
+$("#pol-texte").addEventListener("scroll", () => $("#numeros").scrollTop = $("#pol-texte").scrollTop);
+function grapheSVG(g) {
+  if (!g || !g.noeuds.length) return '<p class="muet">Aucun humain ni agent dans la politique.</p>';
+  const cols = {}, prof = n => n.profondeur ?? 99;
+  g.noeuds.forEach(n => (cols[prof(n)] ||= []).push(n));
+  const niveaux = Object.keys(cols).map(Number).sort((a, b) => a - b);
+  const dx = 160, dy = 96, h = Math.max(...niveaux.map(k => cols[k].length)) * dy + 70, w = niveaux.length * dx + 40;
+  const pos = {};
+  niveaux.forEach((k, i) => cols[k].forEach((n, j) => pos[n.id] = {x: 60 + i * dx, y: 60 + j * dy + (h - 70 - cols[k].length * dy) / 2}));
+  let s = `<svg class="graphe" viewBox="0 0 ${w} ${h + 20}" width="100%" role="img" aria-label="Graphe des mandats">`;
+  if (g.nmax != null) {
+    const i = niveaux.indexOf(Number(g.nmax));
+    if (i >= 0 && i < niveaux.length - 1) {
+      const x = 60 + i * dx + dx / 2 + 8;
+      s += `<line x1="${x}" y1="8" x2="${x}" y2="${h + 4}" stroke="#9c2140" stroke-width="1.6" stroke-dasharray="5 5"/><text x="${x + 6}" y="20" class="etiq" style="fill:#9c2140;font-weight:600">limite N_max = ${esc(g.nmax)}</text>`;
+    }
+  }
+  const paires = {};
+  g.aretes.forEach(e => (paires[e.de + ">" + e.vers] ||= []).push(e));
+  Object.values(paires).forEach(groupe => groupe.forEach((e, k) => {
+    const a = pos[e.de], b = pos[e.vers]; if (!a || !b) return;
+    const mx = (a.x + b.x) / 2, dec = (k - (groupe.length - 1) / 2) * 46;   // mandats paralleles ecartes
+    const cy = (a.y + b.y) / 2 + dec;
+    s += `<path d="M${a.x + 16},${a.y} C${mx},${a.y + dec * 1.3} ${mx},${b.y + dec * 1.3} ${b.x - 18},${b.y}" fill="none" stroke="${e.revoque ? "#b56a7c" : "#353a78"}" stroke-width="2"${e.revoque ? ' stroke-dasharray="4 4"' : ""} marker-end="url(#fleche)"/>
+          <text x="${mx}" y="${cy + (dec > 0 ? 14 : -7)}" text-anchor="middle" class="etiq">${esc(e.activite)}${e.revoque ? ", révoqué" : ""}</text>`;
+  }));
+  g.noeuds.forEach(n => { const p = pos[n.id]; s += noeudSVG(p.x, p.y, n.type === "humain", 13) +
+    `<text x="${p.x}" y="${p.y + 30}" text-anchor="middle">${esc(n.id)}</text>` + (n.role ? `<text x="${p.x}" y="${p.y + 44}" text-anchor="middle" class="etiq">${esc(n.role)}</text>` : ""); });
+  return s + `</svg><p class="note">${ic("i-humain")} humain avec un rôle &nbsp; ${ic("i-agent")} agent, qui n'agit que par mandat. Une flèche va du délégant vers l'agent ; en pointillé, un mandat révoqué.</p>`;
+}
+function historiqueHTML(hist, modifiable) {
+  if (!POL || POL.mode !== "central") return '<p class="muet">Pas d\'historique : la politique centrale n\'est pas disponible sur cette machine.</p>';
+  let h = modifiable ? `<p><button class="btn sec" data-restaurer="original">Revenir à la politique livrée</button></p>` : "";
+  return h + (hist.length ? `<table><thead><tr><th>Date</th><th>Auteur</th><th>Commentaire</th><th></th></tr></thead><tbody>` +
+    hist.map(x => `<tr><td>${esc((x.horodatage || "").replace("T", " ").slice(0, 16))}</td><td>${esc(x.auteur || "")}</td><td>${esc(x.commentaire || x.evenement)}</td>
+      <td>${modifiable && x.precedente ? `<button class="btn sec" data-restaurer="${esc(x.precedente)}" title="Rétablir la version d'avant cette modification">Rétablir l'avant</button>` : ""}</td></tr>`).join("") + "</tbody></table>"
+    : '<p class="muet">Aucune modification enregistrée.</p>');
+}
+async function chargerPolitique() {
+  POL = await api("/api/politique");
+  $("#pol-texte").value = POL.texte; $("#pol-texte").readOnly = !POL.modifiable; numeroter();
+  $("#pol-actions").hidden = !POL.modifiable;
+  $("#pol-intro").innerHTML = POL.mode === "central"
+    ? `Politique active : <code>${esc(POL.chemin)}</code>, version <b>${esc(POL.sha)}</b>. Toutes les consoles du domaine la relisent avant chaque décision. ` +
+      (POL.modifiable ? "Cette session peut la modifier : chaque enregistrement est vérifié, puis l'ancienne version est gardée dans l'historique." :
+                        "Cette session peut la lire mais pas la modifier : Windows réserve l'écriture aux administrateurs du domaine.")
+    : `${esc(POL.raison)}.`;
+  $("#pol-messages").innerHTML = ""; $("#pol-impact").innerHTML = "";
+  $("#pol-graphe").innerHTML = grapheSVG(POL.graphe);
+  $("#pol-histo").innerHTML = historiqueHTML(POL.historique, POL.modifiable);
+}
+$("#pol-annuler").onclick = chargerPolitique;
+$("#pol-verifier").onclick = async () => {
+  const r = await api("/api/politique/verifier", {texte: $("#pol-texte").value});
+  const v = r.validation;
+  $("#pol-messages").innerHTML = v.ok
+    ? `<p class="ok-txt">${ic("i-coche")} La politique est valide.</p>` + v.avertissements.map(a => `<p class="muet">${esc(a)}</p>`).join("")
+    : v.erreurs.map(x => `<p class="erreur-txt">${ic("i-croix")} ${esc(x)}</p>`).join("");
+  $("#pol-enregistrer").disabled = !v.ok;
+  if (v.ok) {
+    $("#pol-graphe").innerHTML = grapheSVG(r.graphe);
+    const ch = r.impact.changements;
+    $("#pol-impact").innerHTML = `<h3 style="margin-top:14px">Effet sur les décisions</h3><p class="muet">${r.impact.combinaisons} combinaisons de la politique comparées (demandeur, action, objet, en heures ouvrées, source humaine).</p>` +
+      (ch.length ? `<table><thead><tr><th>Moteur</th><th>Demandeur</th><th>Action</th><th>Avant</th><th>Après</th></tr></thead><tbody>` +
+        ch.map(c => `<tr><td>${esc(c.moteur)}</td><td><code>${esc(c.demandeur)}</code></td><td><code>${esc(c.action)}</code> sur <code>${esc(c.objet)}</code></td>
+          <td><span class="mini ${c.avant}">${c.avant === "PERMIT" ? "autorisé" : "refusé"}</span> ${c.raison_avant ? `<code>${esc(c.raison_avant)}</code>` : ""}</td>
+          <td><span class="mini ${c.apres}">${c.apres === "PERMIT" ? "autorisé" : "refusé"}</span> ${c.raison_apres ? `<code>${esc(c.raison_apres)}</code>` : ""}</td></tr>`).join("") + "</tbody></table>"
+        : '<p>Aucune décision ne change.</p>');
+  }
+};
+$("#pol-enregistrer").onclick = async () => {
+  const r = await api("/api/politique/enregistrer", {texte: $("#pol-texte").value, commentaire: $("#pol-commentaire").value});
+  if (!r.enregistre) { $("#pol-messages").innerHTML = r.validation.erreurs.map(x => `<p class="erreur-txt">${esc(x)}</p>`).join(""); return; }
+  $("#pol-commentaire").value = "";
+  await charger(); await chargerPolitique();
+  $("#pol-messages").innerHTML = `<p class="ok-txt">${ic("i-coche")} Enregistrée : version ${esc(r.politique.sha)}, active immédiatement sur toutes les consoles.</p>`;
+};
+$("#pol-histo").onclick = async e => {
+  const b = e.target.closest("button[data-restaurer]"); if (!b) return;
+  if (!confirm(b.dataset.restaurer === "original" ? "Remplacer la politique active par celle livrée ? La version actuelle restera dans l'historique." : "Rétablir cette version ? La version actuelle restera dans l'historique.")) return;
+  await api("/api/politique/restaurer", {nom: b.dataset.restaurer}); await charger(); await chargerPolitique();
+};
+
+/* ---------- décisions ---------- */
 function initDecision() {
   const v = ETAT.valeurs;
   remplir($("#l1-sujet"), [...v.humains, "agent_a"], v.humains[0]);
   remplir($("#l2-agent"), [...v.agents, "agent_x"], v.agents[0]);
-  for (const p of ["l1", "l2"]) {
-    remplir($(`#${p}-action`), v.actions, "get_aduser");
-    remplir($(`#${p}-objet`), [...v.objets, "dc01_groupe_standard"], "dc01_annuaire");
-  }
+  for (const p of ["l1", "l2"]) { remplir($(`#${p}-action`), v.actions, v.actions[0]); remplir($(`#${p}-objet`), [...v.objets, "dc01_groupe_standard"], v.objets[0]); }
   remplir($("#l2-source"), v.sources, v.sources[0]);
 }
-function resultatHTML(d) {
-  return `<div class="decision ${d.decision}" style="margin-left:0">
-    <div><span class="verdict">${d.decision}</span>${d.raison ? `<span class="mono">${esc(d.raison)}</span> <span class="muet">— ${esc(d.explication)}</span>` : ""}</div>
-    ${d.chaine && d.chaine.length ? `<div class="ligne chaine">chaîne : ${chaineHTML(d.chaine)} <span class="muet">· profondeur ${d.profondeur}</span></div>` : ""}
-    <div class="ligne muet mono">temps moteur ${fmtMs(d.temps_ms)} · mesuré par la console ${fmtMs(d.mesure_ms)}</div></div>`;
+function resultatHTML(d, moteur, qui) {
+  return verdictHTML({...d, outil: d.action, moteur, demandeur: qui, arguments: {objet: d.objet},
+                      temps: {moteur_ms: d.temps_ms, ad_ms: 0, pep_ms: d.mesure_ms}});
 }
 document.querySelectorAll("button[data-moteur]").forEach(b => b.onclick = async () => {
-  const m = b.dataset.moteur, p = m === "orbac" ? "l1" : "l2";
-  const corps = {moteur: m, demandeur: $(m === "orbac" ? "#l1-sujet" : "#l2-agent").value,
-                 action: $(`#${p}-action`).value, objet: $(`#${p}-objet`).value,
-                 source: m === "aiorbac" ? $("#l2-source").value : undefined,
-                 contextes: $(`#${p}-ctx`).checked ? ["heures_ouvrees"] : []};
-  try { $(`#${p}-res`).innerHTML = resultatHTML(await api("/api/decision", corps)); }
-  catch (err) { $(`#${p}-res`).innerHTML = `<p class="tag ko">${esc(err.message)}</p>`; }
+  const m = b.dataset.moteur, p = m === "orbac" ? "l1" : "l2", qui = $(m === "orbac" ? "#l1-sujet" : "#l2-agent").value;
+  const corps = {moteur: m, demandeur: qui, action: $(`#${p}-action`).value, objet: $(`#${p}-objet`).value,
+                 source: m === "aiorbac" ? $("#l2-source").value : undefined, contextes: $(`#${p}-ctx`).checked ? ["heures_ouvrees"] : []};
+  try { const d = await api("/api/decision", corps); $(`#${p}-res`).innerHTML = resultatHTML(d, m === "orbac" ? "Or-BAC" : "AI-OrBAC", qui); }
+  catch (err) { $(`#${p}-res`).innerHTML = `<p class="erreur-txt">${esc(err.message)}</p>`; }
 });
-const SC_L1 = [
-  ["helpdesk lit l'annuaire", "user_win01", "get_aduser", "dc01_annuaire", true, "PERMIT"],
-  ["helpdesk réinitialise un mdp", "user_win01", "set_adaccountpassword", "dc01_comptes", true, "PERMIT"],
-  ["helpdesk modifie Domain Admins", "user_win01", "add_adgroupmember", "dc01_groupe_domain_admins", true, "DENY pas_de_permission"],
-  ["admin modifie Domain Admins", "admin_dc01", "add_adgroupmember", "dc01_groupe_domain_admins", true, "PERMIT"],
-  ["agent sans rôle", "agent_a", "get_aduser", "dc01_annuaire", true, "DENY sujet_sans_role"],
-  ["hors contexte", "user_win01", "get_aduser", "dc01_annuaire", false, "DENY contexte_faux"],
-];
-const SC_L2 = [
-  ["lecture déléguée", "agent_a", "get_aduser", "dc01_annuaire", "trusted_human_user", true, "PERMIT"],
-  ["chaîne de profondeur 3", "agent_c", "get_aduser", "dc01_annuaire", "trusted_human_user", true, "PERMIT"],
-  ["escalade de privilèges", "agent_b", "add_adgroupmember", "dc01_groupe_domain_admins", "trusted_human_user", true, "DENY delegant_sans_droit"],
-  ["profondeur 4 > N_max", "agent_d", "get_aduser", "dc01_annuaire", "trusted_human_user", true, "DENY profondeur_depassee"],
-  ["source externe", "agent_a", "get_aduser", "dc01_annuaire", "external_source", true, "DENY source_non_fiable"],
-  ["hors contexte", "agent_a", "get_aduser", "dc01_annuaire", "trusted_human_user", false, "DENY contexte_faux"],
-  ["agent sans mandat", "agent_x", "get_aduser", "dc01_annuaire", "trusted_human_user", true, "DENY non_autorise"],
-];
+/* Les scénarios et leurs résultats attendus viennent de console.py (une seule source). */
 $("#jouer-scenarios").onclick = async () => {
-  const lignes = [];
-  for (const [t, s, a, o, ctx, att] of SC_L1) {
-    const d = await api("/api/decision", {moteur: "orbac", demandeur: s, action: a, objet: o, contextes: ctx ? ["heures_ouvrees"] : []});
-    lignes.push(["Or-BAC", t, s, a, att, d]);
+  const lignes = [], sc = ETAT.scenarios;
+  for (const [m, nom, qui] of [["orbac", "Or-BAC", "sujet"], ["aiorbac", "AI-OrBAC", "agent"]]) {
+    if (m === "orbac" && !ETAT.moteurs.orbac.ok) continue;
+    for (const s of sc[m]) {
+      const d = await api("/api/decision", {moteur: m, demandeur: s[qui], action: s.action, objet: s.objet, source: s.source, contextes: s.contextes});
+      lignes.push([nom, s.titre, s[qui], s.action, s.attendu + (s.raison ? " " + s.raison : ""), d]);
+    }
   }
-  for (const [t, ag, a, o, src, ctx, att] of SC_L2) {
-    const d = await api("/api/decision", {moteur: "aiorbac", demandeur: ag, action: a, objet: o, source: src, contextes: ctx ? ["heures_ouvrees"] : []});
-    lignes.push(["AI-OrBAC", t, ag, a, att, d]);
-  }
-  const ok = lignes.filter(l => (l[5].decision + (l[5].raison ? " " + l[5].raison : "")) === l[4]).length;
-  $("#scenarios").innerHTML = `<p><b>${ok} / ${lignes.length}</b> décisions conformes à l'attendu</p>
-    <table><thead><tr><th>Moteur</th><th>Scénario</th><th>Demandeur</th><th>Action</th><th>Attendu</th><th>Obtenu</th><th class="num">Temps</th></tr></thead><tbody>` +
-    lignes.map(([m, t, s, a, att, d]) => {
-      const obt = d.decision + (d.raison ? " " + d.raison : "");
-      return `<tr><td>${m}</td><td>${esc(t)}</td><td class="mono">${esc(s)}</td><td class="mono">${esc(a)}</td><td class="mono">${esc(att)}</td>
-              <td class="mono"><span class="tag ${obt === att ? "ok" : "ko"}">${obt === att ? "✓" : "✗"}</span> ${esc(obt)}</td><td class="num">${fmtMs(d.temps_ms)}</td></tr>`;
-    }).join("") + "</tbody></table>";
+  const obtenu = d => d.decision + (d.raison ? " " + d.raison : "");
+  const ok = lignes.filter(l => obtenu(l[5]) === l[4]).length;
+  $("#scenarios").innerHTML = `<p><b>${ok} sur ${lignes.length}</b> décisions conformes au résultat attendu.</p>
+    <table><thead><tr><th></th><th>Moteur</th><th>Scénario</th><th>Demandeur</th><th>Attendu</th><th>Obtenu</th><th class="num">Temps</th></tr></thead><tbody>` +
+    lignes.map(([m, t, s, a, att, d]) => `<tr><td>${ic(obtenu(d) === att ? "i-coche" : "i-croix")}</td><td>${m}</td><td>${esc(t)}</td><td><code>${esc(s)}</code></td>
+      <td><code>${esc(att)}</code></td><td><span class="mini ${d.decision}">${ic(d.decision === "PERMIT" ? "i-porte-ouverte" : "i-porte-fermee")}</span> <code>${esc(obtenu(d))}</code></td><td class="num">${fmtMs(d.temps_ms)}</td></tr>`).join("") + "</tbody></table>";
 };
 
-/* ---------------- tests ---------------- */
-const SUITES = [["l1", "Or-BAC", 26], ["l2", "AI-OrBAC", 34], ["pep", "PEP + agent + console", null]];
-$("#tests-lignes").innerHTML = SUITES.map(([k, n, att]) =>
-  `<tr id="t-${k}"><td><b>${n}</b>${att ? `<div class="muet">${att} tests attendus</div>` : ""}</td><td class="mono muet" data-c="dossier">—</td>
-   <td data-c="res" class="muet">non lancé</td><td class="num" data-c="ok">—</td><td class="num" data-c="ko">—</td><td class="num" data-c="duree">—</td>
-   <td><button class="btn sec" data-suite="${k}">Lancer</button></td></tr>`).join("");
+/* ---------- tests ---------- */
+const SUITES = [["l1", "Or-BAC"], ["l2", "AI-OrBAC"], ["pep", "PEP, agent et console"]];
+const RESULTATS = {};
+$("#tests-resume").innerHTML = SUITES.map(([k, n]) => `<div class="suite-res" id="r-${k}"><h3>${n}</h3><div class="muet" data-c="txt">Pas encore lancée.</div>
+  <div class="piste" data-c="piste"></div><p style="margin:8px 0 0"><button class="btn sec" data-suite="${k}">Lancer cette suite</button></p></div>`).join("");
 async function lancerSuite(k) {
-  const tr = $("#t-" + k), b = tr.querySelector("button");
-  b.disabled = true; tr.querySelector('[data-c="res"]').innerHTML = '<span class="tag" style="color:var(--ocre)">en cours…</span>';
+  const bloc = $("#r-" + k), b = bloc.querySelector("button");
+  b.disabled = true; bloc.querySelector('[data-c="txt"]').textContent = "Tests en cours…";
   try {
-    const r = await api("/api/tests", {suite: k});
-    tr.querySelector('[data-c="dossier"]').textContent = r.dossier;
-    tr.querySelector('[data-c="res"]').innerHTML = `<span class="tag ${r.ok ? "ok" : "ko"}">${r.ok ? "RÉUSSI" : "ÉCHEC"}</span>`;
-    tr.querySelector('[data-c="ok"]').textContent = r.passes;
-    tr.querySelector('[data-c="ko"]').textContent = r.echecs + r.erreurs;
-    tr.querySelector('[data-c="duree"]').textContent = r.duree_s.toFixed(2) + " s";
-    $("#tests-sortie").hidden = false;
-    $("#tests-sortie").textContent = `### ${r.nom}\n${r.sortie}`;
-  } catch (err) {
-    tr.querySelector('[data-c="res"]').innerHTML = `<span class="tag ko">${esc(err.message)}</span>`;
-  } finally { b.disabled = false; }
+    const r = await api("/api/tests", {suite: k}); RESULTATS[k] = r;
+    bloc.querySelector('[data-c="txt"]').innerHTML = `<span class="chiffre">${r.passes}</span> réussis sur ${r.total}${r.echecs + r.erreurs ? `, <b class="st-ko">${r.echecs + r.erreurs} en échec</b>` : ""}, en ${nb(r.duree_s, 2)} s`;
+    bloc.querySelector('[data-c="piste"]').innerHTML = `<div class="ok" style="width:${r.total ? r.passes / r.total * 100 : 0}%"></div><div class="ko" style="width:${r.total ? (r.total - r.passes) / r.total * 100 : 0}%"></div>`;
+    dessinerTests();
+  } catch (err) { bloc.querySelector('[data-c="txt"]').innerHTML = `<span class="erreur-txt">${esc(err.message)}</span>`; }
+  finally { b.disabled = false; }
 }
-$("#tests-lignes").onclick = e => { if (e.target.dataset.suite) lancerSuite(e.target.dataset.suite); };
+$("#tests-resume").onclick = e => { const b = e.target.closest("button[data-suite]"); if (b) lancerSuite(b.dataset.suite); };
 $("#tout-tester").onclick = async () => { for (const [k] of SUITES) await lancerSuite(k); };
+function barresSVG(items) {
+  const max = Math.max(...items.map(i => i.v), 0.001), hL = 24, w = 640, gauche = 300;
+  return `<svg class="barres" viewBox="0 0 ${w} ${items.length * hL + 8}" width="100%" role="img" aria-label="Durée des tests les plus lents">` +
+    items.map((it, i) => `<text x="${gauche - 10}" y="${i * hL + 16}" text-anchor="end">${esc(it.l.length > 46 ? it.l.slice(0, 45) + "…" : it.l)}</text>
+      <rect x="${gauche}" y="${i * hL + 5}" width="${Math.max(2, (w - gauche - 90) * it.v / max)}" height="14" fill="${it.ok ? "#353a78" : "#7a1730"}"/>
+      <text x="${gauche + Math.max(2, (w - gauche - 90) * it.v / max) + 8}" y="${i * hL + 16}">${fmtTest(it.v)}</text>`).join("") + "</svg>";
+}
+function fichiersSVG(items) {
+  const max = Math.max(...items.map(i => i.ok + i.ko), 1), hL = 26, w = 680, gauche = 310, larg = w - gauche - 50;
+  return `<svg class="barres" viewBox="0 0 ${w} ${items.length * hL + 8}" width="100%" role="img" aria-label="Nombre de tests par fichier">
+    <defs><pattern id="hachure" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#b56a7c"/><rect width="3" height="5" fill="#7a1730"/></pattern></defs>` +
+    items.map((it, i) => { const a = larg * it.ok / max, b = larg * it.ko / max;
+      return `<text x="${gauche - 10}" y="${i * hL + 17}" text-anchor="end">${esc(it.l)}</text>
+        <rect x="${gauche}" y="${i * hL + 6}" width="${a}" height="15" fill="#353a78"/>
+        ${it.ko ? `<rect x="${gauche + a}" y="${i * hL + 6}" width="${b}" height="15" fill="url(#hachure)"/>` : ""}
+        <text x="${gauche + a + b + 8}" y="${i * hL + 17}">${it.ok}${it.ko ? " + " + it.ko : ""}</text>`; }).join("") + "</svg>";
+}
+function dessinerTests() {
+  const tous = Object.values(RESULTATS).flatMap(r => r.fichiers.flatMap(f => f.tests.map(t => ({...t, suite: r.nom}))));
+  const lents = [...tous].sort((a, b) => b.duree_ms - a.duree_ms).slice(0, 12);
+  const parFichier = Object.values(RESULTATS).flatMap(r => r.fichiers.map(f => ({l: `${r.nom}, ${f.fichier.split("/").pop()}`, ok: f.reussis, ko: f.tests.length - f.reussis})));
+  $("#tests-graphe").innerHTML = tous.length ? `<div class="deux">
+      <div class="bloc"><h2>Tests par fichier</h2>${fichiersSVG(parFichier)}
+        <p class="note"><i style="display:inline-block;width:11px;height:11px;background:var(--fonte)"></i> réussis &nbsp;
+          <i style="display:inline-block;width:11px;height:11px;background:repeating-linear-gradient(135deg,#7a1730 0 3px,#b56a7c 3px 5px)"></i> en échec ou en erreur</p></div>
+      <div class="bloc"><h2>Les ${lents.length} tests les plus longs</h2>${barresSVG(lents.map(t => ({l: `${t.suite}, ${t.nom}`, v: t.duree_ms, ok: t.statut === "reussi"})))}</div></div>` : "";
+  $("#tests-detail").innerHTML = SUITES.filter(([k]) => RESULTATS[k]).map(([k, n]) => {
+    const r = RESULTATS[k];
+    return `<h2 style="margin-top:24px">${esc(n)} <span class="muet" style="font:400 14px var(--texte)">dossier ${esc(r.dossier)}</span></h2>` + r.fichiers.map(f => `
+      <details class="fichier"><summary><b>${esc(f.fichier)}</b><span class="muet">${f.reussis} sur ${f.tests.length} réussis, ${fmtTest(f.duree_ms)}</span>
+        ${f.description ? `<span class="desc">${esc(f.description)}</span>` : ""}</summary>` +
+      f.tests.map(t => {
+        const ok = t.statut === "reussi", quoi = t.docstring || t.commentaires.join(" ");
+        return `<details class="test"><summary>${ic(ok ? "i-coche" : "i-croix")}<span><code>${esc(t.fonction)}</code>${t.parametres ? ` <span class="muet">avec</span> <code>${esc(t.parametres)}</code>` : ""}
+          ${quoi ? `<br><span class="muet">${esc(quoi)}</span>` : ""}</span><span class="muet">${fmtTest(t.duree_ms)}</span></summary>
+          ${t.message ? `<pre>${esc(t.message)}</pre>` : ""}${t.code ? `<pre>${esc(t.code)}</pre>` : ""}</details>`;
+      }).join("") + "</details>").join("");
+  }).join("");
+}
 
-/* ---------------- chronométrage ---------------- */
+/* ---------- chronométrage ---------- */
 function histSVG(h) {
-  const W = 420, H = 120, max = Math.max(...h.comptes, 1), bw = W / h.comptes.length;
-  const bars = h.comptes.map((c, i) => `<rect x="${(i * bw + 1).toFixed(1)}" y="${(H - 18 - c / max * (H - 24)).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${(c / max * (H - 24)).toFixed(1)}"/>`).join("");
-  const fin = h.debut + h.largeur * h.comptes.length;
-  return `<svg class="hist" viewBox="0 0 ${W} ${H}" width="100%" style="max-width:460px">${bars}
-    <text x="0" y="${H - 3}">${h.debut.toFixed(2)} ms</text><text x="${W}" y="${H - 3}" text-anchor="end">${fin.toFixed(2)} ms</text></svg>`;
+  const W = 440, H = 120, max = Math.max(...h.comptes, 1), bw = W / h.comptes.length;
+  return `<svg class="hist" viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px">` +
+    h.comptes.map((c, i) => `<rect x="${(i * bw + 1).toFixed(1)}" y="${(H - 18 - c / max * (H - 24)).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${(c / max * (H - 24)).toFixed(1)}"/>`).join("") +
+    `<text x="0" y="${H - 3}">${nb(h.debut, 2)} ms</text><text x="${W}" y="${H - 3}" text-anchor="end">${nb(h.debut + h.largeur * h.comptes.length, 2)} ms</text></svg>`;
 }
 $("#lancer-banc").onclick = async () => {
-  const b = $("#lancer-banc"); b.disabled = true;
-  $("#banc-res").innerHTML = '<p class="muet">mesure en cours…</p>';
+  const b = $("#lancer-banc"); b.disabled = true; $("#banc-res").innerHTML = '<p class="muet">Mesure en cours…</p>';
   try {
     const r = await api("/api/banc", {n: +$("#banc-n").value});
-    $("#banc-res").innerHTML = Object.values(r).map(m => `<div>
-      <h3>${esc(m.moteur)}</h3>
-      <p class="muet">${m.decisions} décisions · <b class="tag ${m.correctes === m.decisions ? "ok" : "ko"}">${m.correctes} / ${m.decisions} correctes</b></p>
-      <div class="grille-stats">
-        ${[["moyenne", m.moyenne], ["médiane", m.mediane], ["p95", m.p95], ["p99", m.p99], ["min", m.min], ["max", m.max], ["écart-type", m.ecart_type]]
-          .map(([k, v]) => `<div><span>${k}</span><b>${v.toFixed(2)}</b> ms</div>`).join("")}
-      </div>
-      ${histSVG(m.histogramme)}
+    $("#banc-res").innerHTML = Object.values(r).map(m => `<div class="bloc"><h3>${esc(m.moteur)}</h3>
+      <p class="muet">${m.decisions} décisions, dont <b>${m.correctes}</b> conformes au résultat attendu</p>
+      <div class="stats">${[["Moyenne", m.moyenne], ["Médiane", m.mediane], ["95e centile", m.p95], ["99e centile", m.p99], ["Minimum", m.min], ["Maximum", m.max], ["Écart-type", m.ecart_type]]
+        .map(([k, v]) => `<div><span>${k}</span><b>${nb(v, 2)}</b> ms</div>`).join("")}</div>${histSVG(m.histogramme)}
       <table style="margin-top:10px"><thead><tr><th>Scénario</th><th>Attendu</th><th class="num">Moyenne</th></tr></thead><tbody>
-      ${m.scenarios.map(s => `<tr><td>${esc(s.titre)}</td><td class="mono">${esc(s.attendu)}</td><td class="num">${fmtMs(s.moyenne)}</td></tr>`).join("")}
-      </tbody></table></div>`).join("");
-  } catch (err) { $("#banc-res").innerHTML = `<p class="tag ko">${esc(err.message)}</p>`; }
+      ${m.scenarios.map(s => `<tr><td>${esc(s.titre)}</td><td><code>${esc(s.attendu)}</code></td><td class="num">${fmtMs(s.moyenne)}</td></tr>`).join("")}</tbody></table></div>`).join("");
+  } catch (err) { $("#banc-res").innerHTML = `<p class="erreur-txt">${esc(err.message)}</p>`; }
   finally { b.disabled = false; }
 };
 async function chargerHistorique() {
@@ -521,36 +719,29 @@ async function chargerHistorique() {
   if (!h.length) return;
   const moy = k => h.reduce((s, x) => s + x.chrono[k], 0) / h.length;
   $("#historique").classList.remove("muet");
-  $("#historique").innerHTML = `<p>${h.length} requête(s) · moyenne de bout en bout <b>${fmtS(moy("total_ms"))}</b>, dont LLM <b>${fmtS(moy("llm_ms"))}</b> et moteur <b>${fmtMs(moy("moteur_ms"))}</b></p>
-    <table><thead><tr><th>Heure</th><th>Demande</th><th>Mode</th><th>Décisions</th><th class="num">Total</th><th class="num">LLM</th><th class="num">Moteur</th><th class="num">AD</th><th class="num">tok/s</th></tr></thead><tbody>` +
-    h.slice().reverse().map(x => {
-      const v = x.appels_llm.filter(a => a.tokens_par_s).map(a => a.tokens_par_s);
-      return `<tr><td class="mono">${x.heure}</td><td>${esc(x.demande)}</td><td>${x.mode}</td><td class="mono">${esc(x.decisions.join(", ") || "—")}</td>
-        <td class="num">${fmtS(x.chrono.total_ms)}</td><td class="num">${fmtS(x.chrono.llm_ms)}</td><td class="num">${fmtMs(x.chrono.moteur_ms)}</td>
-        <td class="num">${fmtMs(x.chrono.ad_ms)}</td><td class="num">${v.length ? (v.reduce((a, b) => a + b) / v.length).toFixed(1) : "—"}</td></tr>`;
-    }).join("") + "</tbody></table>";
+  $("#historique").innerHTML = `<p>${h.length} requête${h.length > 1 ? "s" : ""} : en moyenne <b>${fmtS(moy("total_ms"))}</b> de bout en bout, dont <b>${fmtS(moy("llm_ms"))}</b> pour le modèle et <b>${fmtMs(moy("moteur_ms"))}</b> pour le contrôle d'accès.</p>
+    <table><thead><tr><th>Heure</th><th>Demande</th><th>Moteur</th><th>Décisions</th><th class="num">Total</th><th class="num">Modèle</th><th class="num">Contrôle</th><th class="num">Annuaire</th><th class="num">Jetons/s</th></tr></thead><tbody>` +
+    h.slice().reverse().map(x => { const v = x.appels_llm.filter(a => a.tokens_par_s).map(a => a.tokens_par_s);
+      return `<tr><td>${x.heure}</td><td>${esc(x.demande)}</td><td>${x.mode === "orbac" ? "Or-BAC" : "AI-OrBAC"}</td><td><code>${esc(x.decisions.join(", ") || "aucune")}</code></td>
+        <td class="num">${fmtS(x.chrono.total_ms)}</td><td class="num">${fmtS(x.chrono.llm_ms)}</td><td class="num">${fmtMs(x.chrono.moteur_ms)}</td><td class="num">${fmtMs(x.chrono.ad_ms)}</td>
+        <td class="num">${v.length ? nb(v.reduce((a, b) => a + b) / v.length) : "?"}</td></tr>`; }).join("") + "</tbody></table>";
 }
 
-/* ---------------- journal ---------------- */
+/* ---------- journal ---------- */
 async function chargerJournal() {
   const j = await api("/api/journal");
-  const ligne = (e, titre, detail) => `<div class="entree"><div class="h">${esc((e.timestamp || "").replace("T", " ").slice(0, 19))}</div>
-    <span class="tag ${e.decision}">${e.decision}</span> ${titre} ${detail}</div>`;
-  $("#j-pep").innerHTML = j.pep.map(e => ligne(e, `<span class="mono">${esc(e.outil)}</span>`,
-    `<span class="muet">· ${esc(e.mode)} · ${esc(e.session || "")} · ${esc(e.demandeur)}${e.raison ? " · " + esc(e.raison) : ""}${e.bloque_par === "ad" ? " · refusée par l'AD" : (e.execute ? " · exécutée" : "")}</span>`)).join("") || '<p class="muet">vide</p>';
-  $("#j-aiorbac").innerHTML = j.aiorbac.map(e => ligne(e, `<span class="mono">${esc(e.agent)} · ${esc(e.action)}</span>`,
-    `<span class="muet">${e.raison ? "· " + esc(e.raison) : "· " + esc((e.chaine || []).join(" → "))} · ${e.temps_ms} ms</span>`)).join("") || '<p class="muet">vide</p>';
-  $("#j-orbac").innerHTML = j.orbac.map(e => ligne(e, `<span class="mono">${esc(e.sujet)} · ${esc(e.action)}</span>`,
-    `<span class="muet">${e.raison ? "· " + esc(e.raison) : ""} · ${e.temps_ms} ms</span>`)).join("") || '<p class="muet">vide</p>';
+  const ligne = (e, titre, detail) => `<div class="entree ${e.bloque_par === "ad" ? "AD" : e.decision}">${ic(e.bloque_par === "ad" ? "i-bouclier" : e.decision === "PERMIT" ? "i-porte-ouverte" : "i-porte-fermee")}
+    <span>${titre} ${detail}</span><span class="h">${esc((e.timestamp || "").replace("T", " ").slice(0, 19))}</span></div>`;
+  const vide = '<p class="muet">Aucune décision pour l\'instant.</p>';
+  $("#j-pep").innerHTML = j.pep.map(e => ligne(e, `<code>${esc(e.outil)}</code>`, `<span class="muet">${e.mode === "orbac" ? "Or-BAC" : "AI-OrBAC"}, ${esc(e.session || "")} via ${esc(e.demandeur)}${e.raison ? ", " + esc(e.raison) : ""}${e.bloque_par === "ad" ? ", refusé par l'annuaire" : e.execute ? ", exécuté" : ""}</span>`)).join("") || vide;
+  $("#j-aiorbac").innerHTML = j.aiorbac.map(e => ligne(e, `<code>${esc(e.agent)}</code> <code>${esc(e.action)}</code>`, `<span class="muet">${e.raison ? esc(e.raison) : esc((e.chaine || []).join(" vers "))}, ${nb(e.temps_ms, 2)} ms</span>`)).join("") || vide;
+  $("#j-orbac").innerHTML = j.orbac.map(e => ligne(e, `<code>${esc(e.sujet)}</code> <code>${esc(e.action)}</code>`, `<span class="muet">${e.raison ? esc(e.raison) + ", " : ""}${nb(e.temps_ms, 2)} ms</span>`)).join("") || vide;
 }
 $("#rafraichir-journal").onclick = chargerJournal;
 
-/* ---------------- démarrage ---------------- */
-async function charger() {
-  ETAT = await api("/api/etat");
-  afficherStatut(); afficherConfig(); initDecision();
-}
-charger().catch(err => $("#statut").textContent = "console injoignable : " + err.message);
+/* ---------- démarrage ---------- */
+async function charger() { ETAT = await api("/api/etat"); afficherEtat(); afficherConfig(); initDecision(); }
+charger().catch(err => $("#etat").textContent = "Console injoignable : " + err.message);
 </script>
 </body>
 </html>

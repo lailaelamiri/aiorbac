@@ -12,24 +12,29 @@ X-Console sur chaque POST (une page web tierce ne peut pas en envoyer).
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import re
 import statistics
 import subprocess
 import sys
+import tempfile
 import threading
+import xml.etree.ElementTree as ET
 import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import engines
+import politique as pol
 from agent import FICHIER_CLE, LLM, Agent, lire_cle_fichier
 from pep import LOG_MOTEUR_L1, LOG_MOTEUR_L2, LOG_PEP, MODES, PEP, RAISONS
 
 ICI = Path(__file__).resolve().parent
 STATIQUE = ICI / "static"
+STATIQUES = {"/static/fond.svg": "image/svg+xml"}       # liste blanche des fichiers servis
 ORG = engines.ORG
 
 # ---- Scenarios de reference (banc de mesure + verification des decisions) -------
@@ -90,15 +95,16 @@ def _stats(valeurs: list[float]) -> dict:
             "histogramme": {"debut": round(lo, 3), "largeur": round(largeur, 4), "comptes": hist}}
 
 
-def banc(n: int) -> dict:
+def banc(n: int, politique: Path | None = None) -> dict:
     """Mesure la latence de decision de chaque moteur (sans journal, apres echauffement)."""
     n = max(10, min(int(n), 5000))
     resultats = {}
-    l2 = engines.AiOrbacEngine(engines.POLITIQUE_L2, None)
+    politique = Path(politique or engines.POLITIQUE_L2)
+    l2 = engines.AiOrbacEngine(politique, None)
     moteurs = [("aiorbac", "AI-OrBAC", SCENARIOS_L2,
                 lambda d: l2.decide(ORG, d["agent"], d["action"], d["objet"], d["source"], d["contextes"]))]
     if engines.OrbacEngine:
-        l1 = engines.OrbacEngine(engines.politique_orbac_du_lab(), None)
+        l1 = engines.OrbacEngine(engines.politique_orbac_du_lab(politique, ICI / '_genere' / 'orbac_banc.lp'), None)
         moteurs.insert(0, ("orbac", "Or-BAC", SCENARIOS_L1,
                            lambda d: l1.decide(ORG, d["sujet"], d["action"], d["objet"], d["contextes"])))
     for cle, nom, scenarios, juger in moteurs:
@@ -121,20 +127,82 @@ def banc(n: int) -> dict:
     return resultats
 
 
-def lancer_tests(suite: str) -> dict:
-    nom, dossier, args = SUITES[suite]
-    t = time.perf_counter()
+def _decrire_tests(dossier: Path, fichier_rel: str) -> dict:
+    """Description reelle d'un fichier de tests : docstring du module, et pour chaque test
+    sa docstring, ses commentaires et son code (rien n'est invente)."""
+    chemin = dossier / fichier_rel
     try:
-        p = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *args],
-                           cwd=str(dossier()), capture_output=True, text=True, timeout=900,
-                           encoding="utf-8", errors="replace")
-        sortie, code = (p.stdout or "") + (p.stderr or ""), p.returncode
-    except Exception as e:
-        sortie, code = f"impossible de lancer pytest : {e}", -1
-    compte = lambda mot: int(m.group(1)) if (m := re.search(rf"(\d+) {mot}", sortie)) else 0  # noqa: E731
-    return {"suite": suite, "nom": nom, "dossier": str(dossier()), "ok": code == 0,
-            "passes": compte("passed"), "echecs": compte("failed"), "erreurs": compte("error"),
-            "duree_s": round(time.perf_counter() - t, 2), "sortie": sortie[-6000:]}
+        source = chemin.read_text(encoding="utf-8")
+        arbre = ast.parse(source)
+    except (OSError, SyntaxError):
+        return {"description": None, "tests": {}}
+    lignes = source.splitlines()
+    tests = {}
+    for n in ast.walk(arbre):
+        if isinstance(n, ast.FunctionDef) and n.name.startswith("test"):
+            debut = min([d.lineno for d in n.decorator_list] + [n.lineno])
+            bloc = lignes[debut - 1:n.end_lineno]
+            commentaires = [l.strip()[1:].strip() for l in lignes[n.lineno:n.end_lineno]
+                            if l.strip().startswith("#")]
+            tests[n.name] = {"docstring": ast.get_docstring(n), "commentaires": commentaires,
+                             "code": "\n".join(bloc), "ligne": debut}
+    return {"description": ast.get_docstring(arbre), "tests": tests}
+
+
+def lancer_tests(suite: str) -> dict:
+    nom, dossier_f, args = SUITES[suite]
+    dossier = Path(dossier_f())
+    t = time.perf_counter()
+    with tempfile.TemporaryDirectory() as d:
+        rapport = Path(d) / "rapport.xml"
+        try:
+            p = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                                f"--junitxml={rapport}", "-o", "junit_family=xunit1", *args],
+                               cwd=str(dossier), capture_output=True, text=True, timeout=900,
+                               encoding="utf-8", errors="replace")
+            sortie, code = (p.stdout or "") + (p.stderr or ""), p.returncode
+        except Exception as e:
+            sortie, code = f"impossible de lancer pytest : {e}", -1
+        cas = []
+        try:
+            for tc in ET.parse(rapport).getroot().iter("testcase"):
+                statut, message = "reussi", None
+                for tag, st in (("failure", "echec"), ("error", "erreur"), ("skipped", "ignore")):
+                    el = tc.find(tag)
+                    if el is not None:
+                        statut = st
+                        message = ((el.get("message") or "") + "\n" + (el.text or "")).strip()[-3000:]
+                cas.append({"classe": tc.get("classname", ""), "nom": tc.get("name", ""),
+                            "fichier": tc.get("file") or "", "duree_ms": round(float(tc.get("time") or 0) * 1000, 2),
+                            "statut": statut, "message": message})
+        except (OSError, ET.ParseError):
+            pass
+    # Regroupement par fichier, avec la description tiree du code des tests.
+    fichiers: dict[str, dict] = {}
+    for c in cas:
+        rel = c["fichier"] or (c["classe"].replace(".", "/") + ".py")
+        rel = rel.replace("\\", "/")
+        if rel not in fichiers:
+            fichiers[rel] = {"fichier": rel, **{k: v for k, v in _decrire_tests(dossier, rel).items()
+                                                if k == "description"}, "tests": [],
+                             "_desc": _decrire_tests(dossier, rel)["tests"]}
+        base, _, params = c["nom"].partition("[")
+        info = fichiers[rel]["_desc"].get(base, {})
+        fichiers[rel]["tests"].append({**c, "fonction": base, "parametres": params.rstrip("]") or None,
+                                       "docstring": info.get("docstring"),
+                                       "commentaires": info.get("commentaires", []),
+                                       "code": info.get("code"), "ligne": info.get("ligne")})
+    for f in fichiers.values():
+        f.pop("_desc", None)
+        f["reussis"] = sum(x["statut"] == "reussi" for x in f["tests"])
+        f["duree_ms"] = round(sum(x["duree_ms"] for x in f["tests"]), 2)
+    n_ok = sum(c["statut"] == "reussi" for c in cas)
+    return {"suite": suite, "nom": nom, "dossier": str(dossier), "ok": code == 0 and bool(cas),
+            "passes": n_ok, "echecs": sum(c["statut"] == "echec" for c in cas),
+            "erreurs": sum(c["statut"] == "erreur" for c in cas),
+            "ignores": sum(c["statut"] == "ignore" for c in cas), "total": len(cas),
+            "duree_s": round(time.perf_counter() - t, 2), "fichiers": list(fichiers.values()),
+            "sortie": sortie[-4000:]}
 
 
 def _dernieres_lignes(chemin: Path, n: int) -> list[dict]:
@@ -178,8 +246,17 @@ class Etat:
         return {"mode": p.mode, "agent": p.agent, "sujet": p.sujet, "source": p.source,
                 "contextes": p.contextes, "dry_run": p.dry_run}
 
+    def valeurs(self) -> dict:
+        return engines.valeurs_politique(self.pep.politique_chemin)
+
+    def etat_politique(self) -> dict:
+        m = self.pep.magasin
+        return {"mode": m.mode, "raison": m.raison, "chemin": str(self.pep.politique_chemin),
+                "modifiable": m.modifiable(), "sha": self.pep.politique_sha,
+                "version_moteur": self.pep.l2.version}
+
     def session(self) -> dict:
-        p, v = self.pep, engines.valeurs_politique()
+        p, v = self.pep, self.valeurs()
         return {"compte": p.session, "machine": p.machine, "sujet": p.sujet,
                 "role": v["roles"].get(p.sujet), "reconnu": p.sujet in v["roles"],
                 "agents_mandates": sorted({m["agent"] for m in v["mandats"] if m["principal"] == p.sujet})}
@@ -205,8 +282,10 @@ class Etat:
                             "orbac": {"ok": self.pep.l1 is not None,
                                       "version": self.pep.l1.version if self.pep.l1 else None,
                                       "dossier": str(engines.DIR_L1), "erreur": engines.ERREUR_L1}},
-                "session": self.session(),
-                "config": self.config(), "valeurs": engines.valeurs_politique(), "raisons": RAISONS}
+                "session": self.session(), "politique": self.etat_politique(),
+                "config": self.config(), "valeurs": self.valeurs(), "raisons": RAISONS,
+                "scenarios": {"orbac": [{"titre": t, **d, "attendu": a, "raison": r} for t, d, a, r in SCENARIOS_L1],
+                              "aiorbac": [{"titre": t, **d, "attendu": a, "raison": r} for t, d, a, r in SCENARIOS_L2]}}
 
 
 def fabriquer_handler(etat: Etat, port: int):
@@ -242,8 +321,25 @@ def fabriquer_handler(etat: Etat, port: int):
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(b)
+            elif self.path in STATIQUES:
+                b = (STATIQUE / self.path.rsplit("/", 1)[1]).read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", STATIQUES[self.path])
+                self.send_header("Content-Length", str(len(b)))
+                self.send_header("Cache-Control", "max-age=3600")
+                self.end_headers()
+                self.wfile.write(b)
             elif self.path == "/api/etat":
-                self._json(200, etat.resume())
+                with etat.verrou:
+                    etat.pep.rafraichir_politique()
+                    self._json(200, etat.resume())
+            elif self.path == "/api/politique":
+                with etat.verrou:
+                    etat.pep.rafraichir_politique()
+                    texte = etat.pep.politique_chemin.read_text(encoding="utf-8")
+                    self._json(200, {**etat.etat_politique(), "texte": texte,
+                                     "graphe": pol.graphe(texte),
+                                     "historique": etat.pep.magasin.historique()})
             elif self.path == "/api/journal":
                 self._json(200, {"pep": _dernieres_lignes(LOG_PEP, 40),
                                  "aiorbac": _dernieres_lignes(LOG_MOTEUR_L2, 40),
@@ -294,14 +390,37 @@ def fabriquer_handler(etat: Etat, port: int):
                                         "decisions": [f"{e['outil']}:{e['decision']}" for e in r["etapes"]]})
                 return r
             if chemin == "/api/decision":
+                with etat.verrou:
+                    etat.pep.rafraichir_politique()
                 return self._decision(c)
+            if chemin == "/api/politique/verifier":
+                texte = str(c.get("texte", ""))[:200000]
+                v = pol.valider(texte)
+                actuel = etat.pep.politique_chemin.read_text(encoding="utf-8")
+                return {"validation": v, "impact": pol.impact(actuel, texte) if v["ok"] else None,
+                        "graphe": pol.graphe(texte) if v["ok"] else None}
+            if chemin == "/api/politique/enregistrer":
+                texte = str(c.get("texte", ""))[:200000]
+                v = pol.valider(texte)
+                if not v["ok"]:
+                    return {"enregistre": False, "validation": v}
+                with etat.verrou:
+                    entree = etat.pep.magasin.enregistrer(texte, etat.pep.session,
+                                                          str(c.get("commentaire", ""))[:300])
+                    etat.pep.rafraichir_politique()
+                return {"enregistre": True, "entree": entree, "politique": etat.etat_politique()}
+            if chemin == "/api/politique/restaurer":
+                with etat.verrou:
+                    entree = etat.pep.magasin.restaurer(str(c.get("nom", "")), etat.pep.session)
+                    etat.pep.rafraichir_politique()
+                return {"enregistre": True, "entree": entree, "politique": etat.etat_politique()}
             if chemin == "/api/tests":
                 suite = c.get("suite")
                 if suite not in SUITES:
                     raise ValueError("suite inconnue")
                 return lancer_tests(suite)
             if chemin == "/api/banc":
-                return banc(int(c.get("n", 300)))
+                return banc(int(c.get("n", 300)), etat.pep.politique_chemin)
             raise ValueError(f"route inconnue : {chemin}")
 
         def _decision(self, c: dict):
@@ -336,7 +455,9 @@ def main():
     print(f"Session : {s['compte']} sur {s['machine']} -> sujet {s['sujet']} (role {s['role'] or 'aucun'})")
     print(f"Console : http://127.0.0.1:{a.port}   (Ctrl+C pour arreter)")
     print(f"LLM : {etat.agent.llm.modele if etat.agent.llm else 'indisponible - ' + str(etat.erreur_llm)}")
-    print(f"Or-BAC (L1) : {'ok' if etat.pep.l1 else engines.ERREUR_L1}")
+    print(f"Or-BAC : {'ok' if etat.pep.l1 else engines.ERREUR_L1}")
+    print(f"Politique : {etat.pep.magasin.raison}"
+          f"{' (modifiable)' if etat.pep.magasin.modifiable() else ' (lecture seule)'}")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

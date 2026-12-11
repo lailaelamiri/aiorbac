@@ -22,11 +22,22 @@ Puis ouvrir **http://127.0.0.1:8765** dans Edge, sur DC01. La clé API est lue d
 
 | Onglet | Contenu |
 |---|---|
-| Agent | Chat avec le LLM ; chaque appel d'outil affiche le verdict, la chaîne de délégation, la raison, la commande AD, l'avis de l'autre moteur et le chronométrage. Réglages : mode, agent/sujet, source, contexte, exécution réelle ou à blanc. |
-| Décision directe | Interroger chaque moteur seul (sans LLM ni AD) ; 13 scénarios de référence joués sur les deux moteurs. |
-| Tests | Lance les 26 tests d'Or-BAC, les 34 d'AI-OrBAC et ceux de la console. |
-| Chronométrage | Banc de latence de chaque moteur (moyenne, médiane, p95, p99, histogramme, correction des décisions) et historique des temps de bout en bout (LLM, moteur, AD, tokens/s). |
+| Agent | Chat avec le LLM ; chaque appel d'outil affiche le verdict, la chaîne de délégation dessinée (cercle = humain, hexagone = agent), la raison, la commande AD, l'avis de l'autre moteur et le chronométrage. Réglages : mode, agent, source, contexte, exécution réelle ou à blanc. |
+| Politique | Texte de la politique active, graphe des mandats (profondeur, N_max, révocations), historique. Sur DC01 : modifier, **Vérifier** (syntaxe, prédicats, effet sur toutes les décisions), **Enregistrer**, rétablir une version ou la politique livrée. Sur PC-WIN01 : lecture seule. |
+| Décisions | Interroger chaque moteur seul (sans LLM ni AD) ; scénarios de référence (ceux de `console.py`) joués sur les deux moteurs. |
+| Tests | Lance les tests d'Or-BAC (26), d'AI-OrBAC (34) et de la console (51) avec pytest. Graphes : tests par fichier, tests les plus longs. Pour chaque test : description du fichier, docstring et commentaires, paramètres, durée, code exact et message d'échec. |
+| Chronométrage | Banc de latence de chaque moteur sur la politique active (moyenne, médiane, p95, p99, histogramme, conformité) et historique des temps de bout en bout (LLM, moteur, AD, tokens/s). |
 | Journal | Dernières lignes de `pep.jsonl`, `decisions.jsonl` (AI-OrBAC) et `decisions_lab.jsonl` (Or-BAC). |
+
+Trois couleurs : bordeaux, indigo, beige. Verdicts : porte ouverte sur fond bordeaux = autorisé, porte barrée sur fond indigo hachuré = refusé, bouclier indigo sur fond beige pointillé = autorisé par la politique mais refusé par l'annuaire. La forme porte le sens (pas de rouge/vert).
+
+## Politique centrale (SYSVOL)
+
+- Politique active : `\\entreprise.local\SYSVOL\entreprise.local\aiorbac\lab_actif.lp` (variable `AIORBAC_STORE` pour un autre dossier).
+- Au premier lancement sur DC01 (Administrator), la console crée ce dossier en **copiant** `policies\lab.lp`. Le fichier livré n'est jamais modifié.
+- Chaque enregistrement est validé d'abord ; l'ancienne version va dans `historique\`, et `modifications.jsonl` trace qui, quand, quoi.
+- Les consoles relisent la politique avant chaque décision : une modification faite sur DC01 s'applique tout de suite sur PC-WIN01.
+- Les droits d'écriture sont ceux de Windows sur SYSVOL : User1 lit, seuls les administrateurs du domaine écrivent. Si SYSVOL est injoignable, la console utilise `lab.lp` livré en lecture seule et l'indique.
 
 ## Identité : la session Windows
 
@@ -39,8 +50,8 @@ Puis ouvrir **http://127.0.0.1:8765** dans Edge, sur DC01. La clé API est lue d
 
 ## Les deux moteurs sur la même politique
 
-- **AI-OrBAC** juge `policies\lab.lp` tel quel (rôles, mandats, provenance, profondeur, révocation).
-- **Or-BAC** juge `_genere\orbac_lab.lp`, régénéré à chaque démarrage à partir de `lab.lp` en ne gardant que `employ`, `use`, `consider`, `permission` (article, section 2). Les deux moteurs voient donc la même organisation.
+- **AI-OrBAC** juge la politique active (SYSVOL, sinon `policies\lab.lp`) telle quelle (rôles, mandats, provenance, profondeur, révocation).
+- **Or-BAC** juge `_genere\orbac_lab.lp`, régénéré à chaque changement de la politique active en ne gardant que `employ`, `use`, `consider`, `permission` (article, section 2). Les deux moteurs voient donc la même organisation.
 - Chaque décision du PEP montre aussi, à titre indicatif, ce que l'autre moteur aurait répondu pour le **même** demandeur (ex. Or-BAC face à `agent_a` → `sujet_sans_role` : Or-BAC ne connaît pas les agents).
 
 ## Opérations AD sans module à installer

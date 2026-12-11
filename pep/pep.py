@@ -36,6 +36,7 @@ from pathlib import Path
 
 import engines
 from engines import ORG
+from politique import MagasinPolitique, sha
 
 ICI = Path(__file__).resolve().parent
 LOG_MOTEUR_L2 = engines.DIR_L2 / "decisions.jsonl"
@@ -246,14 +247,12 @@ class PEP:
     def __init__(self, agent="agent_a", source="trusted_human_user",
                  contextes=("heures_ouvrees",), dry_run=False, executeur=executer_powershell,
                  log_moteur=LOG_MOTEUR_L2, log_pep=LOG_PEP, mode="aiorbac", session=None,
-                 log_moteur_l1=LOG_MOTEUR_L1, identites=None):
-        self.l2 = engines.AiOrbacEngine(engines.POLITIQUE_L2, log_moteur)
-        self.l1 = (engines.OrbacEngine(engines.politique_orbac_du_lab(), log_moteur_l1)
-                   if engines.OrbacEngine else None)
-        # Copies sans journal, pour la colonne "comparaison" (l'autre moteur, a titre indicatif)
-        self._l2_cmp = engines.AiOrbacEngine(engines.POLITIQUE_L2, None)
-        self._l1_cmp = (engines.OrbacEngine(engines.POLITIQUE_L1, None)
-                        if engines.OrbacEngine else None)
+                 log_moteur_l1=LOG_MOTEUR_L1, identites=None, magasin=None):
+        # Politique : copie de travail centrale (SYSVOL) si disponible, sinon lab.lp livre.
+        self.magasin = magasin or MagasinPolitique()
+        self._logs = (log_moteur, log_moteur_l1)
+        self.politique_sha = None
+        self.rafraichir_politique()
         # Identite de l'humain : la session Windows, jamais un choix du LLM ou de l'interface.
         self.session = (session or session_windows()).lower()
         self.machine = socket.gethostname()
@@ -264,6 +263,25 @@ class PEP:
         self.source, self.contextes = source, list(contextes)
         self.dry_run, self.executeur = dry_run, executeur
         self.log_pep = log_pep
+
+    def rafraichir_politique(self) -> bool:
+        """Recharge les deux moteurs si la politique active a change (ex. modifiee sur DC01)."""
+        chemin = self.magasin.chemin_actif()
+        texte = chemin.read_text(encoding="utf-8")
+        if sha(texte) == self.politique_sha:
+            return False
+        log2, log1 = self._logs
+        self.politique_chemin, self.politique_sha = chemin, sha(texte)
+        self.l2 = engines.AiOrbacEngine(chemin, log2)
+        self._l2_cmp = engines.AiOrbacEngine(chemin, None)
+        if engines.OrbacEngine:
+            derivee = engines.politique_orbac_du_lab(chemin)
+            self.l1 = engines.OrbacEngine(derivee, log1)
+            # Copie sans journal, pour la colonne "comparaison" (l'autre moteur, a titre indicatif)
+            self._l1_cmp = engines.OrbacEngine(derivee, None)
+        else:
+            self.l1 = self._l1_cmp = None
+        return True
 
     @property
     def demandeur(self) -> str:
@@ -294,9 +312,10 @@ class PEP:
     def traiter(self, outil: str, args: dict) -> dict:
         """Point d'entree unique : une demande d'outil venant du LLM ou d'un humain."""
         t0 = time.perf_counter()
+        self.rafraichir_politique()
         rep = {"outil": outil, "mode": self.mode, "demandeur": self.demandeur,
                "agent": self.agent, "sujet": self.sujet, "session": self.session,
-               "machine": self.machine, "source": self.source,
+               "machine": self.machine, "politique": self.politique_sha, "source": self.source,
                "contextes": list(self.contextes), "dry_run": self.dry_run}
         temps = {"validation_ms": 0.0, "moteur_ms": 0.0, "ad_ms": 0.0, "pep_ms": 0.0}
         rep["temps"] = temps

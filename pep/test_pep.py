@@ -301,8 +301,17 @@ def test_console_etat_et_page(console_srv):
     assert "agent_a" in e["valeurs"]["agents"] and "user_win01" in e["valeurs"]["humains"]
     assert e["session"]["sujet"] == "user_win01" and e["session"]["role"] == "helpdesk"
     assert e["session"]["agents_mandates"] == ["agent_a"]
+    # Les scenarios de reference de la page viennent de console.py, et chacun donne le resultat attendu.
+    assert len(e["scenarios"]["orbac"]) == 6 and len(e["scenarios"]["aiorbac"]) == 7
+    for moteur, qui in (("orbac", "sujet"), ("aiorbac", "agent")):
+        for s in e["scenarios"][moteur]:
+            d = requete(url, "/api/decision", {"moteur": moteur, "demandeur": s[qui], "action": s["action"],
+                                               "objet": s["objet"], "source": s.get("source"),
+                                               "contextes": s["contextes"]})
+            assert (d["decision"], d["raison"]) == (s["attendu"], s["raison"]), s["titre"]
     with urllib.request.urlopen(url + "/") as r:
-        assert b"AI-OrBAC" in r.read()
+        page = r.read()
+        assert b"AI-OrBAC" in page and b"o-politique" in page and b"o-tests" in page
 
 
 def test_console_chat_mode_orbac(console_srv):
@@ -356,3 +365,107 @@ def test_script_complet_bien_forme():
             assert texte.count(o) == texte.count(f), (outil, o)
         assert texte.count("'") % 2 == 0 and texte.count('"') % 2 == 0, outil
         assert "Import-Module" not in texte
+
+
+# ---- Politique centrale (SYSVOL) ------------------------------------------------------
+import politique as pol
+
+REVOCATION = "\nrevoked(lab, agent_a, user_win01, lire_annuaire, annuaire_ad, heures_ouvrees).\n"
+
+
+@pytest.fixture
+def magasin(tmp_path):
+    return pol.MagasinPolitique(tmp_path / "sysvol" / "aiorbac")
+
+
+def test_magasin_cree_la_copie_de_travail_sans_toucher_l_original(magasin):
+    original = engines.POLITIQUE_L2.read_text(encoding="utf-8")
+    assert magasin.mode == "central" and magasin.modifiable()
+    assert magasin.lire() == original and magasin.historique()[0]["evenement"] == "creation"
+    magasin.enregistrer(original + REVOCATION, "entreprise\\administrator", "test")
+    assert engines.POLITIQUE_L2.read_text(encoding="utf-8") == original
+    assert (magasin.dossier / "historique").glob("lab_*.lp")
+
+
+def test_magasin_injoignable_bascule_sur_l_original_en_lecture_seule(tmp_path, monkeypatch):
+    monkeypatch.setattr(pol.MagasinPolitique, "peut_ecrire", lambda self: False)
+    m = pol.MagasinPolitique(tmp_path / "inaccessible")
+    assert m.mode == "local" and not m.modifiable() and m.chemin_actif() == engines.POLITIQUE_L2
+    with pytest.raises(PermissionError):
+        m.enregistrer("employ(lab, x, y).", "entreprise\\user1")
+
+
+def test_modification_prise_en_compte_sans_redemarrer(tmp_path, magasin):
+    p = PEP(executeur=FauxAD(), log_moteur=tmp_path / "d", log_pep=tmp_path / "p",
+            log_moteur_l1=tmp_path / "d1", session="entreprise\\user1", magasin=magasin)
+    assert p.traiter("get_aduser", {"identity": "User1"})["decision"] == "PERMIT"
+    magasin.enregistrer(magasin.lire() + REVOCATION, "entreprise\\administrator", "revocation")
+    r = p.traiter("get_aduser", {"identity": "User1"})
+    assert (r["decision"], r["raison"]) == ("DENY", "mandat_revoque")
+
+
+def test_restauration_de_l_original(magasin):
+    magasin.enregistrer(magasin.lire() + REVOCATION, "entreprise\\administrator", "x")
+    magasin.restaurer("original", "entreprise\\administrator")
+    assert magasin.lire() == engines.POLITIQUE_L2.read_text(encoding="utf-8")
+    assert magasin.historique()[0]["commentaire"] == "restauration de lab.lp livre"
+
+
+@pytest.mark.parametrize("texte,attendu", [
+    ("employ(lab, a, b", "syntaxe"),
+    ("employ(lab, a, b).\nadmin(a).", "predicats hors du modele"),
+])
+def test_validation_refuse_les_politiques_fautives(texte, attendu):
+    v = pol.valider(texte)
+    assert not v["ok"] and attendu in " ".join(v["erreurs"])
+
+
+def test_impact_montre_les_decisions_qui_changent():
+    actuel = engines.POLITIQUE_L2.read_text(encoding="utf-8")
+    r = pol.impact(actuel, actuel + REVOCATION)
+    agents = {(c["moteur"], c["demandeur"]) for c in r["changements"]}
+    assert ("AI-OrBAC", "agent_a") in agents
+    assert all(c["apres"] == "DENY" for c in r["changements"])
+    assert any(c["raison_apres"] == "mandat_revoque" for c in r["changements"])
+    assert not any(c["moteur"] == "Or-BAC" for c in r["changements"])   # Or-BAC ignore les mandats
+
+
+def test_graphe_de_delegation():
+    g = pol.graphe(engines.POLITIQUE_L2.read_text(encoding="utf-8"))
+    prof = {n["id"]: n["profondeur"] for n in g["noeuds"]}
+    assert prof["user_win01"] == 0 and prof["agent_a"] == 1 and prof["agent_d"] == 4
+    assert g["nmax"] == "3" and any(e["de"] == "agent_a" and e["vers"] == "agent_b" for e in g["aretes"])
+
+
+def test_console_edition_de_politique(tmp_path, faux_llm):
+    f = tmp_path / "api.txt"
+    f.write_text("LLM_API=cle\n", encoding="utf-8")
+    etat = console.Etat(faux_llm, str(f), None, False, executeur=FauxAD(), session="entreprise\\administrator")
+    etat.pep.magasin = pol.MagasinPolitique(tmp_path / "sysvol")
+    etat.pep.politique_sha = None
+    etat.pep.rafraichir_politique()
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    srv.RequestHandlerClass = console.fabriquer_handler(etat, srv.server_port)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_port}"
+    try:
+        e = requete(url, "/api/politique")
+        assert e["mode"] == "central" and e["modifiable"] and "employ(lab" in e["texte"]
+        v = requete(url, "/api/politique/verifier", {"texte": e["texte"] + REVOCATION})
+        assert v["validation"]["ok"] and v["impact"]["changements"]
+        mauvais = requete(url, "/api/politique/enregistrer", {"texte": "employ(lab, a", "commentaire": ""})
+        assert mauvais["enregistre"] is False
+        ok = requete(url, "/api/politique/enregistrer", {"texte": e["texte"] + REVOCATION, "commentaire": "demo"})
+        assert ok["enregistre"] and ok["entree"]["auteur"] == "entreprise\\administrator"
+        assert requete(url, "/api/politique")["historique"][0]["commentaire"] == "demo"
+    finally:
+        srv.shutdown()
+
+
+def test_rapport_de_tests_detaille():
+    r = console.lancer_tests("l1")
+    assert r["ok"] and r["total"] == r["passes"] == 26
+    f = {x["fichier"].split("/")[-1]: x for x in r["fichiers"]}
+    assert f["test_oracle.py"]["description"].startswith("Le moteur Clingo")
+    t = f["test_robustesse.py"]["tests"][0]
+    assert t["code"].lstrip().startswith(("def test_", "@")) and t["duree_ms"] >= 0
