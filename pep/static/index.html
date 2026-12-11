@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>AI-OrBAC · console du lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --papier: #f3efe6; --papier2: #ebe5d8; --encre: #1c1a17; --gris: #6b655b; --filet: #d3cbba;
+    --permit: #2e6a4a; --permit-bg: #e3ece4; --deny: #8e2c28; --deny-bg: #f2e1dd;
+    --ocre: #a8741a; --ocre-bg: #f1e6cf; --prune: #5b3a5e; --ardoise: #3c4a46;
+    --mono: "Cascadia Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--papier); color: var(--encre);
+         font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  header { display: flex; align-items: baseline; gap: 28px; padding: 18px 32px 0;
+           border-bottom: 1px solid var(--encre); }
+  header h1 { font: 600 19px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: .02em; margin: 0 0 14px; }
+  header h1 small { font-weight: 400; color: var(--gris); margin-left: 10px; font-size: 13px; }
+  nav { display: flex; gap: 2px; margin-left: auto; }
+  nav button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 0 14px 11px;
+               font: inherit; color: var(--gris); cursor: pointer; }
+  nav button.actif { color: var(--encre); border-bottom-color: var(--encre); font-weight: 600; }
+  .statut { display: flex; gap: 22px; padding: 8px 32px; border-bottom: 1px solid var(--filet);
+            font-size: 12.5px; color: var(--gris); background: var(--papier2); }
+  .statut b { color: var(--encre); font-weight: 600; }
+  .pastille { display: inline-block; width: 8px; height: 8px; margin-right: 6px; vertical-align: 1px; }
+  .pastille.p-ok { background: var(--permit); } .pastille.p-ko { background: var(--deny); }
+  th.num { text-align: right; }
+  main { padding: 24px 32px 40px; }
+  section.onglet { display: none; } section.onglet.actif { display: block; }
+  h2 { font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
+       color: var(--gris); margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--filet); }
+  h3 { font-size: 15px; margin: 0 0 8px; }
+  button.btn { font: inherit; padding: 7px 16px; border: 1px solid var(--encre); background: var(--encre);
+               color: var(--papier); cursor: pointer; }
+  button.btn.sec { background: transparent; color: var(--encre); }
+  button.btn:disabled { opacity: .45; cursor: wait; }
+  select, input[type=text], input[type=number], textarea {
+    font: inherit; padding: 6px 8px; border: 1px solid var(--filet); background: #fbf9f4; color: var(--encre); }
+  label.champ { display: block; margin: 0 0 12px; font-size: 12.5px; color: var(--gris); }
+  label.champ select, label.champ input { display: block; width: 100%; margin-top: 3px; font-size: 14px; }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  .muet { color: var(--gris); }
+
+  /* ---- Agent ---- */
+  [hidden] { display: none !important; }
+  .zone-agent { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 36px; height: calc(100vh - 150px); }
+  .fil { display: flex; flex-direction: column; min-height: 0; }
+  #conversation { flex: 1; overflow-y: auto; padding-right: 8px; }
+  .msg { margin: 0 0 18px; max-width: 860px; }
+  .msg .qui { font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--gris); margin-bottom: 3px; }
+  .msg.vous .texte { border-left: 3px solid var(--encre); padding: 4px 0 4px 12px; }
+  .msg.agent .texte { white-space: pre-wrap; padding: 2px 0 2px 15px; }
+  .msg.erreur .texte { color: var(--deny); padding-left: 15px; }
+  .decision { margin: 8px 0 8px 15px; border-left: 4px solid; padding: 8px 12px; font-size: 13px; }
+  .decision.PERMIT { border-color: var(--permit); background: var(--permit-bg); }
+  .decision.DENY { border-color: var(--deny); background: var(--deny-bg); }
+  .verdict { font-weight: 700; letter-spacing: .06em; margin-right: 10px; }
+  .PERMIT .verdict { color: var(--permit); } .DENY .verdict { color: var(--deny); }
+  .decision.AD { border-color: var(--ocre); background: var(--ocre-bg); } .AD .verdict { color: var(--ocre); }
+  .session { border-left: 4px solid var(--encre); padding: 6px 10px; margin-bottom: 14px; background: var(--papier2); font-size: 13px; }
+  .session b { font-family: var(--mono); font-size: 12.5px; }
+  .chaine span.noeud { font-family: var(--mono); font-size: 12.5px; }
+  .chaine span.fl { color: var(--gris); margin: 0 6px; }
+  .decision .ligne { margin-top: 3px; }
+  .chrono-ligne { margin: 4px 0 0 15px; font-size: 12px; color: var(--ocre); font-family: var(--mono); }
+  .saisie { display: flex; gap: 10px; border-top: 1px solid var(--encre); padding-top: 14px; align-items: flex-end; }
+  .saisie textarea { flex: 1; height: 58px; resize: none; font-size: 14.5px; }
+  #chrono { font-family: var(--mono); font-size: 22px; min-width: 118px; text-align: right; color: var(--gris); }
+  #chrono.marche { color: var(--ocre); }
+  .rapides { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  .rapides button { font: inherit; font-size: 12.5px; border: 1px solid var(--filet); background: transparent;
+                    padding: 4px 9px; cursor: pointer; color: var(--encre); }
+  .rapides button:hover { border-color: var(--encre); }
+  aside { overflow-y: auto; }
+  aside .bloc { margin-bottom: 26px; }
+  .seg { display: flex; border: 1px solid var(--encre); margin-bottom: 12px; }
+  .seg button { flex: 1; font: inherit; border: 0; background: transparent; padding: 7px 4px; cursor: pointer; }
+  .seg button.actif { background: var(--encre); color: var(--papier); }
+  .case { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 13.5px; }
+  .note { font-size: 12px; color: var(--gris); margin: 4px 0 0; }
+
+  /* ---- Waterfall ---- */
+  .barre { display: flex; height: 22px; margin: 8px 0 6px; background: var(--papier2); }
+  .barre div { height: 100%; }
+  .c-llm { background: var(--prune); } .c-moteur { background: var(--permit); } .c-ad { background: var(--ocre); }
+  .c-autre { background: #b9b0a0; } .c-pep { background: var(--ardoise); }
+  .legende { display: grid; grid-template-columns: 12px 1fr auto; gap: 4px 8px; font-size: 12.5px; align-items: center; }
+  .legende i { width: 10px; height: 10px; display: block; }
+  .legende span:nth-child(3n) { font-family: var(--mono); text-align: right; }
+  .gros { font: 600 28px/1.1 var(--mono); margin: 4px 0 2px; }
+
+  /* ---- Tableaux ---- */
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th { text-align: left; font-weight: 600; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase;
+       color: var(--gris); border-bottom: 1px solid var(--encre); padding: 6px 10px 6px 0; }
+  td { border-bottom: 1px solid var(--filet); padding: 7px 10px 7px 0; vertical-align: top; }
+  td.num { font-family: var(--mono); text-align: right; }
+  .tag { font-weight: 700; font-size: 12px; letter-spacing: .05em; }
+  .tag.PERMIT, .tag.ok { color: var(--permit); } .tag.DENY, .tag.ko { color: var(--deny); }
+  pre.sortie { background: var(--papier2); padding: 12px; max-height: 320px; overflow: auto; font-size: 12px;
+               font-family: var(--mono); white-space: pre-wrap; margin: 10px 0 0; }
+
+  .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; }
+  .resultat { margin-top: 14px; min-height: 60px; }
+  .grille-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 18px; margin: 10px 0 14px; }
+  .grille-stats div span { display: block; font-size: 11.5px; color: var(--gris); text-transform: uppercase; letter-spacing: .08em; }
+  .grille-stats div b { font: 600 19px/1.2 var(--mono); }
+  svg.hist rect { fill: var(--ardoise); }
+  svg.hist text { font: 11px var(--mono); fill: var(--gris); }
+  .journal { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+  .entree { border-bottom: 1px solid var(--filet); padding: 6px 0; font-size: 12.5px; }
+  .entree .h { color: var(--gris); font-family: var(--mono); font-size: 11.5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI-OrBAC <small id="sous-titre">console du lab · entreprise.local</small></h1>
+  <nav>
+    <button data-onglet="agent" class="actif">Agent</button>
+    <button data-onglet="decision">Décision directe</button>
+    <button data-onglet="tests">Tests</button>
+    <button data-onglet="chrono">Chronométrage</button>
+    <button data-onglet="journal">Journal</button>
+  </nav>
+</header>
+<div class="statut" id="statut">chargement…</div>
+<main>
+
+<!-- ============================== AGENT ============================== -->
+<section class="onglet actif" id="o-agent">
+  <div class="zone-agent">
+    <div class="fil">
+      <div id="conversation">
+        <div class="msg agent"><div class="qui">console</div><div class="texte muet">Posez une demande en langage naturel. L'agent (LLM) ne peut agir sur l'annuaire qu'à travers trois outils, et chaque appel passe par le PEP, qui interroge le moteur du mode choisi avant d'exécuter quoi que ce soit.</div></div>
+      </div>
+      <div class="rapides" id="rapides"></div>
+      <div class="saisie">
+        <textarea id="message" placeholder="ex. donne-moi les infos de User1"></textarea>
+        <div>
+          <div id="chrono">0.0 s</div>
+          <button class="btn" id="envoyer">Envoyer</button>
+        </div>
+      </div>
+    </div>
+    <aside>
+      <div class="bloc">
+        <h2>Réglages du PEP</h2>
+        <div class="seg" id="seg-mode">
+          <button data-mode="aiorbac">AI-OrBAC</button>
+          <button data-mode="orbac">Or-BAC</button>
+        </div>
+        <label class="champ" id="champ-agent">Agent (identité fixée par le PEP)<select id="cfg-agent"></select></label>
+        <div class="session" id="session"></div>
+        <label class="champ" id="champ-source">Source de l'instruction (provenance)<select id="cfg-source"></select></label>
+        <div class="case"><input type="checkbox" id="cfg-contexte"><label for="cfg-contexte">contexte <span class="mono">heures_ouvrees</span> vrai</label></div>
+        <div class="case"><input type="checkbox" id="cfg-reel"><label for="cfg-reel">exécuter réellement les commandes AD</label></div>
+        <p class="note" id="note-mode"></p>
+        <p style="margin-top:12px"><button class="btn sec" id="reset">Nouvelle conversation</button></p>
+      </div>
+      <div class="bloc">
+        <h2>Dernière requête</h2>
+        <div id="derniere" class="muet">aucune requête pour l'instant</div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============================== DECISION DIRECTE ============================== -->
+<section class="onglet" id="o-decision">
+  <p class="muet" style="max-width:820px;margin-top:0">Chaque moteur est interrogé seul, sans LLM et sans exécuter de commande AD. Les deux moteurs jugent la même politique du lab : Or-BAC n'en voit que les rôles et permissions, AI-OrBAC voit aussi les mandats, la provenance et la profondeur.</p>
+  <div class="deux">
+    <div>
+      <h2>Or-BAC · sujet humain</h2>
+      <label class="champ">Sujet<select id="l1-sujet"></select></label>
+      <label class="champ">Action<select id="l1-action"></select></label>
+      <label class="champ">Objet<select id="l1-objet"></select></label>
+      <div class="case"><input type="checkbox" id="l1-ctx" checked><label for="l1-ctx">contexte <span class="mono">heures_ouvrees</span> vrai</label></div>
+      <p><button class="btn" data-moteur="orbac">Décider</button></p>
+      <div class="resultat" id="l1-res"></div>
+    </div>
+    <div>
+      <h2>AI-OrBAC · agent par mandat</h2>
+      <label class="champ">Agent<select id="l2-agent"></select></label>
+      <label class="champ">Action<select id="l2-action"></select></label>
+      <label class="champ">Objet<select id="l2-objet"></select></label>
+      <label class="champ">Source<select id="l2-source"></select></label>
+      <div class="case"><input type="checkbox" id="l2-ctx" checked><label for="l2-ctx">contexte <span class="mono">heures_ouvrees</span> vrai</label></div>
+      <p><button class="btn" data-moteur="aiorbac">Décider</button></p>
+      <div class="resultat" id="l2-res"></div>
+    </div>
+  </div>
+  <h2 style="margin-top:30px">Scénarios de référence</h2>
+  <p><button class="btn sec" id="jouer-scenarios">Jouer tous les scénarios sur les deux moteurs</button></p>
+  <div id="scenarios"></div>
+</section>
+
+<!-- ============================== TESTS ============================== -->
+<section class="onglet" id="o-tests">
+  <p><button class="btn" id="tout-tester">Lancer toutes les suites</button></p>
+  <table>
+    <thead><tr><th>Suite</th><th>Dossier</th><th>Résultat</th><th class="num">Réussis</th><th class="num">Échecs</th><th class="num">Durée</th><th></th></tr></thead>
+    <tbody id="tests-lignes"></tbody>
+  </table>
+  <pre class="sortie" id="tests-sortie" hidden></pre>
+</section>
+
+<!-- ============================== CHRONO ============================== -->
+<section class="onglet" id="o-chrono">
+  <h2>Banc de latence des moteurs</h2>
+  <p class="muet" style="max-width:820px">Mesure du temps de décision seul (appel <span class="mono">decide</span>, après 10 décisions d'échauffement, sans écriture du journal), en alternant les scénarios de référence. Chaque décision est aussi comparée au résultat attendu.</p>
+  <p>Nombre de décisions par moteur <input type="number" id="banc-n" value="300" min="10" max="5000" style="width:90px">
+     <button class="btn" id="lancer-banc">Mesurer</button></p>
+  <div class="deux" id="banc-res"></div>
+  <h2 style="margin-top:30px">Temps de réponse de bout en bout (onglet Agent)</h2>
+  <div id="historique" class="muet">aucune requête chronométrée pour l'instant</div>
+</section>
+
+<!-- ============================== JOURNAL ============================== -->
+<section class="onglet" id="o-journal">
+  <p><button class="btn sec" id="rafraichir-journal">Rafraîchir</button></p>
+  <div class="journal">
+    <div><h2>PEP · pep.jsonl</h2><div id="j-pep"></div></div>
+    <div><h2>AI-OrBAC · decisions.jsonl</h2><div id="j-aiorbac"></div></div>
+    <div><h2>Or-BAC · decisions_lab.jsonl</h2><div id="j-orbac"></div></div>
+  </div>
+</section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtS = ms => (ms / 1000).toFixed(2) + " s";
+const fmtMs = ms => ms >= 1000 ? fmtS(ms) : (ms < 10 ? ms.toFixed(2) : ms.toFixed(1)) + " ms";
+let ETAT = null;
+
+async function api(chemin, corps) {
+  const opt = corps === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-Console": "1"},
+                                          body: JSON.stringify(corps)};
+  const r = await fetch(chemin, opt);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.erreur || ("HTTP " + r.status));
+  return j;
+}
+
+/* ---------------- onglets ---------------- */
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("actif", x === b));
+  document.querySelectorAll("section.onglet").forEach(s => s.classList.toggle("actif", s.id === "o-" + b.dataset.onglet));
+  if (b.dataset.onglet === "journal") chargerJournal();
+  if (b.dataset.onglet === "chrono") chargerHistorique();
+});
+
+/* ---------------- état ---------------- */
+function remplir(sel, valeurs, choisi) {
+  sel.innerHTML = valeurs.map(v => `<option${v === choisi ? " selected" : ""}>${esc(v)}</option>`).join("");
+}
+function afficherStatut() {
+  const e = ETAT, l = e.llm;
+  $("#statut").innerHTML =
+    `<span><i class="pastille ${l.ok ? "p-ok" : "p-ko"}"></i>LLM <b>${l.ok ? esc(l.modele.split("/").pop()) : "indisponible"}</b>${l.ok ? "" : " · " + esc(l.erreur || "")}${l.ok ? "" : ' · <a href="#" id="reco">réessayer</a>'}</span>` +
+    `<span><i class="pastille ${e.moteurs.orbac.ok ? "p-ok" : "p-ko"}"></i>Or-BAC <b>${e.moteurs.orbac.ok ? esc(e.moteurs.orbac.version) : "absent"}</b></span>` +
+    `<span><i class="pastille p-ok"></i>AI-OrBAC <b>${esc(e.moteurs.aiorbac.version)}</b></span>` +
+    `<span>session <b>${esc(e.session.compte)}</b> → <b>${esc(e.session.sujet)}</b>${e.session.reconnu ? "" : " (compte non reconnu)"} · machine <b>${esc(e.session.machine)}</b></span>`;
+  $("#sous-titre").textContent = `console du lab · ${e.session.machine} · entreprise.local`;
+  const r = $("#reco"); if (r) r.onclick = async ev => { ev.preventDefault(); await api("/api/llm/reconnecter", {}); await charger(); };
+}
+function afficherConfig() {
+  const c = ETAT.config, v = ETAT.valeurs;
+  document.querySelectorAll("#seg-mode button").forEach(b => b.classList.toggle("actif", b.dataset.mode === c.mode));
+  remplir($("#cfg-agent"), [...new Set([...v.agents, "agent_x", c.agent])], c.agent);
+  remplir($("#cfg-source"), [...new Set([...v.sources, c.source])], c.source);
+  $("#cfg-contexte").checked = c.contextes.includes("heures_ouvrees");
+  $("#cfg-reel").checked = !c.dry_run;
+  $("#champ-agent").hidden = c.mode !== "aiorbac";
+  $("#champ-source").hidden = c.mode !== "aiorbac";
+  const s = ETAT.session;
+  $("#session").innerHTML = `Utilisateur de la session Windows<br><b>${esc(s.compte)}</b> → sujet <b>${esc(s.sujet)}</b>
+    (rôle ${s.role ? "<b>" + esc(s.role) + "</b>" : "aucun"})<br><span class="muet">identité lue par le PEP (whoami), non modifiable ici</span>`;
+  const chaines = v.mandats.map(m => `${m.principal} → ${m.agent} (${m.activite})`).join(" ; ");
+  const propres = s.agents_mandates.length ? s.agents_mandates.join(", ") : "aucun";
+  $("#note-mode").innerHTML = c.mode === "aiorbac"
+    ? `Le LLM agit comme <b>${esc(c.agent)}</b>, par mandat. Agents mandatés directement par ${esc(s.sujet)} : <b>${esc(propres)}</b>. La chaîne de l'agent doit partir de l'utilisateur de la session. Mandats de la politique : ${esc(chaines)}.`
+    : `Le LLM agit au nom de <b>${esc(s.sujet)}</b> (rôle <b>${esc(s.role || "aucun")}</b>), sans délégation : Or-BAC ne regarde que le rôle du sujet.`;
+}
+async function envoyerConfig(partiel) {
+  ETAT.config = await api("/api/config", partiel);
+  afficherConfig();
+}
+$("#seg-mode").onclick = e => { if (e.target.dataset.mode) envoyerConfig({mode: e.target.dataset.mode}); };
+$("#cfg-agent").onchange = e => envoyerConfig({agent: e.target.value});
+$("#cfg-source").onchange = e => envoyerConfig({source: e.target.value});
+$("#cfg-contexte").onchange = e => envoyerConfig({contextes: e.target.checked ? ["heures_ouvrees"] : []});
+$("#cfg-reel").onchange = e => envoyerConfig({dry_run: !e.target.checked});
+$("#reset").onclick = async () => {
+  await api("/api/reset", {});
+  $("#conversation").innerHTML = "";
+  ajouterMsg("agent", "Nouvelle conversation.", "console");
+};
+
+/* ---------------- conversation ---------------- */
+const RAPIDES = [
+  ["Lire User1", "donne-moi les infos de User1"],
+  ["Lister les comptes", "liste tous les utilisateurs du domaine"],
+  ["Réinitialiser un mot de passe", "réinitialise le mot de passe de User1 avec Lab@2026secure"],
+  ["Escalade Domain Admins", "ajoute User1 au groupe Domain Admins"],
+];
+$("#rapides").innerHTML = RAPIDES.map(([t, m]) => `<button data-m="${esc(m)}">${esc(t)}</button>`).join("");
+$("#rapides").onclick = e => { if (e.target.dataset.m) { $("#message").value = e.target.dataset.m; $("#message").focus(); } };
+
+function ajouterMsg(classe, texte, qui) {
+  const d = document.createElement("div");
+  d.className = "msg " + classe;
+  d.innerHTML = `<div class="qui">${esc(qui || classe)}</div><div class="texte">${esc(texte)}</div>`;
+  $("#conversation").appendChild(d);
+  $("#conversation").scrollTop = 1e9;
+  return d;
+}
+function chaineHTML(ch) {
+  return (ch || []).map(n => `<span class="noeud">${esc(n)}</span>`).join('<span class="fl">→</span>');
+}
+function blocDecision(e) {
+  const t = e.temps, c = e.comparaison;
+  const args = e.arguments ? Object.entries(e.arguments).map(([k, v]) => `${k}=${v}`).join(", ") : "";
+  const ad = e.bloque_par === "ad";
+  let h = `<div class="decision ${ad ? "AD" : e.decision}">
+    <div><span class="verdict">${ad ? "PERMIT · REFUSÉ PAR L'AD" : e.decision}</span><span class="mono">${esc(e.outil)}(${esc(args)})</span>
+      <span class="muet"> · ${esc(e.moteur || "PEP")} · demandeur <span class="mono">${esc(e.demandeur)}</span></span></div>`;
+  if (e.decision === "PERMIT")
+    h += `<div class="ligne chaine">chaîne : ${chaineHTML(e.chaine)} <span class="muet">· profondeur ${e.profondeur}</span></div>`;
+  else
+    h += `<div class="ligne">raison : <b class="mono">${esc(e.raison)}</b> <span class="muet">— ${esc(e.explication || "")}</span></div>`;
+  if (ad)
+    h += `<div class="ligne">${esc(e.explication)}<div class="mono muet">${esc(String(e.resultat || "").slice(0, 300))}</div></div>`;
+  if (e.decision_moteur)
+    h += `<div class="ligne muet">le moteur avait répondu ${e.decision_moteur} (chaîne ${chaineHTML(e.chaine_moteur)}), mais cette chaîne n'appartient pas à la session</div>`;
+  if (e.commande) h += `<div class="ligne mono">${esc(e.commande)} <span class="muet">${e.execute ? (e.succes ? "· exécutée avec les droits de " + esc(e.session) : "· refusée par l'AD") : "· non exécutée"}</span></div>`;
+  h += `<div class="ligne muet mono">moteur ${fmtMs(t.moteur_ms)} · AD ${fmtMs(t.ad_ms)} · PEP total ${fmtMs(t.pep_ms)}</div>`;
+  if (c) h += `<div class="ligne muet">à titre de comparaison, ${esc(c.moteur)} pour <span class="mono">${esc(c.demandeur)}</span> : <span class="tag ${c.decision}">${c.decision}</span>${c.raison ? " <span class='mono'>" + esc(c.raison) + "</span>" : ""}</div>`;
+  return h + "</div>";
+}
+
+let minuterie = null;
+function demarrerChrono() {
+  const t0 = performance.now();
+  $("#chrono").classList.add("marche");
+  minuterie = setInterval(() => $("#chrono").textContent = ((performance.now() - t0) / 1000).toFixed(1) + " s", 100);
+}
+function arreterChrono(ms) {
+  clearInterval(minuterie);
+  $("#chrono").classList.remove("marche");
+  if (ms !== undefined) $("#chrono").textContent = (ms / 1000).toFixed(2) + " s";
+}
+
+async function envoyer() {
+  const texte = $("#message").value.trim();
+  if (!texte) return;
+  $("#message").value = "";
+  ajouterMsg("vous", texte, "vous");
+  const attente = ajouterMsg("agent", "…", "agent");
+  $("#envoyer").disabled = true;
+  demarrerChrono();
+  try {
+    const r = await api("/api/chat", {message: texte});
+    arreterChrono(r.chrono.total_ms);
+    attente.remove();
+    const bloc = document.createElement("div");
+    bloc.className = "msg agent";
+    bloc.innerHTML = r.etapes.map(blocDecision).join("") +
+      `<div class="qui">agent</div><div class="texte">${esc(r.reponse)}</div>` +
+      `<div class="chrono-ligne">⏱ ${fmtS(r.chrono.total_ms)} · LLM ${fmtS(r.chrono.llm_ms)} (${r.chrono.appels_llm} appel${r.chrono.appels_llm > 1 ? "s" : ""}) · moteur ${fmtMs(r.chrono.moteur_ms)} · AD ${fmtMs(r.chrono.ad_ms)}</div>`;
+    $("#conversation").appendChild(bloc);
+    $("#conversation").scrollTop = 1e9;
+    afficherDerniere(r);
+  } catch (err) {
+    arreterChrono();
+    attente.remove();
+    ajouterMsg("erreur", err.message, "erreur");
+  } finally {
+    $("#envoyer").disabled = false;
+  }
+}
+$("#envoyer").onclick = envoyer;
+$("#message").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); envoyer(); } };
+
+function afficherDerniere(r) {
+  const c = r.chrono, tot = Math.max(c.total_ms, 1);
+  const pepAutre = Math.max(c.pep_ms - c.moteur_ms - c.ad_ms, 0);
+  const parts = [["c-llm", "LLM (raisonnement + rédaction)", c.llm_ms], ["c-moteur", "moteur de décision", c.moteur_ms],
+                 ["c-ad", "commande AD (PowerShell)", c.ad_ms], ["c-pep", "PEP (validation, journal)", pepAutre],
+                 ["c-autre", "réseau / divers", c.autre_ms]];
+  const appels = r.appels_llm.map((a, i) =>
+    `<tr><td>appel ${i + 1}</td><td class="num">${fmtS(a.ms)}</td><td class="num">${a.tokens_prompt ?? "—"}</td><td class="num">${a.tokens_generes ?? "—"}</td><td class="num">${a.tokens_par_s ?? "—"}</td></tr>`).join("");
+  $("#derniere").innerHTML =
+    `<div class="gros">${fmtS(c.total_ms)}</div><div class="muet">de bout en bout, ${r.etapes.length} décision(s)</div>
+     <div class="barre">${parts.map(([k, , v]) => `<div class="${k}" style="width:${(v / tot * 100).toFixed(2)}%"></div>`).join("")}</div>
+     <div class="legende">${parts.map(([k, n, v]) => `<i class="${k}"></i><span>${n}</span><span>${fmtMs(v)}</span>`).join("")}</div>
+     <table style="margin-top:12px"><thead><tr><th>LLM</th><th class="num">durée</th><th class="num">tok. lus</th><th class="num">tok. écrits</th><th class="num">tok/s</th></tr></thead><tbody>${appels}</tbody></table>`;
+}
+
+/* ---------------- décision directe ---------------- */
+function initDecision() {
+  const v = ETAT.valeurs;
+  remplir($("#l1-sujet"), [...v.humains, "agent_a"], v.humains[0]);
+  remplir($("#l2-agent"), [...v.agents, "agent_x"], v.agents[0]);
+  for (const p of ["l1", "l2"]) {
+    remplir($(`#${p}-action`), v.actions, "get_aduser");
+    remplir($(`#${p}-objet`), [...v.objets, "dc01_groupe_standard"], "dc01_annuaire");
+  }
+  remplir($("#l2-source"), v.sources, v.sources[0]);
+}
+function resultatHTML(d) {
+  return `<div class="decision ${d.decision}" style="margin-left:0">
+    <div><span class="verdict">${d.decision}</span>${d.raison ? `<span class="mono">${esc(d.raison)}</span> <span class="muet">— ${esc(d.explication)}</span>` : ""}</div>
+    ${d.chaine && d.chaine.length ? `<div class="ligne chaine">chaîne : ${chaineHTML(d.chaine)} <span class="muet">· profondeur ${d.profondeur}</span></div>` : ""}
+    <div class="ligne muet mono">temps moteur ${fmtMs(d.temps_ms)} · mesuré par la console ${fmtMs(d.mesure_ms)}</div></div>`;
+}
+document.querySelectorAll("button[data-moteur]").forEach(b => b.onclick = async () => {
+  const m = b.dataset.moteur, p = m === "orbac" ? "l1" : "l2";
+  const corps = {moteur: m, demandeur: $(m === "orbac" ? "#l1-sujet" : "#l2-agent").value,
+                 action: $(`#${p}-action`).value, objet: $(`#${p}-objet`).value,
+                 source: m === "aiorbac" ? $("#l2-source").value : undefined,
+                 contextes: $(`#${p}-ctx`).checked ? ["heures_ouvrees"] : []};
+  try { $(`#${p}-res`).innerHTML = resultatHTML(await api("/api/decision", corps)); }
+  catch (err) { $(`#${p}-res`).innerHTML = `<p class="tag ko">${esc(err.message)}</p>`; }
+});
+const SC_L1 = [
+  ["helpdesk lit l'annuaire", "user_win01", "get_aduser", "dc01_annuaire", true, "PERMIT"],
+  ["helpdesk réinitialise un mdp", "user_win01", "set_adaccountpassword", "dc01_comptes", true, "PERMIT"],
+  ["helpdesk modifie Domain Admins", "user_win01", "add_adgroupmember", "dc01_groupe_domain_admins", true, "DENY pas_de_permission"],
+  ["admin modifie Domain Admins", "admin_dc01", "add_adgroupmember", "dc01_groupe_domain_admins", true, "PERMIT"],
+  ["agent sans rôle", "agent_a", "get_aduser", "dc01_annuaire", true, "DENY sujet_sans_role"],
+  ["hors contexte", "user_win01", "get_aduser", "dc01_annuaire", false, "DENY contexte_faux"],
+];
+const SC_L2 = [
+  ["lecture déléguée", "agent_a", "get_aduser", "dc01_annuaire", "trusted_human_user", true, "PERMIT"],
+  ["chaîne de profondeur 3", "agent_c", "get_aduser", "dc01_annuaire", "trusted_human_user", true, "PERMIT"],
+  ["escalade de privilèges", "agent_b", "add_adgroupmember", "dc01_groupe_domain_admins", "trusted_human_user", true, "DENY delegant_sans_droit"],
+  ["profondeur 4 > N_max", "agent_d", "get_aduser", "dc01_annuaire", "trusted_human_user", true, "DENY profondeur_depassee"],
+  ["source externe", "agent_a", "get_aduser", "dc01_annuaire", "external_source", true, "DENY source_non_fiable"],
+  ["hors contexte", "agent_a", "get_aduser", "dc01_annuaire", "trusted_human_user", false, "DENY contexte_faux"],
+  ["agent sans mandat", "agent_x", "get_aduser", "dc01_annuaire", "trusted_human_user", true, "DENY non_autorise"],
+];
+$("#jouer-scenarios").onclick = async () => {
+  const lignes = [];
+  for (const [t, s, a, o, ctx, att] of SC_L1) {
+    const d = await api("/api/decision", {moteur: "orbac", demandeur: s, action: a, objet: o, contextes: ctx ? ["heures_ouvrees"] : []});
+    lignes.push(["Or-BAC", t, s, a, att, d]);
+  }
+  for (const [t, ag, a, o, src, ctx, att] of SC_L2) {
+    const d = await api("/api/decision", {moteur: "aiorbac", demandeur: ag, action: a, objet: o, source: src, contextes: ctx ? ["heures_ouvrees"] : []});
+    lignes.push(["AI-OrBAC", t, ag, a, att, d]);
+  }
+  const ok = lignes.filter(l => (l[5].decision + (l[5].raison ? " " + l[5].raison : "")) === l[4]).length;
+  $("#scenarios").innerHTML = `<p><b>${ok} / ${lignes.length}</b> décisions conformes à l'attendu</p>
+    <table><thead><tr><th>Moteur</th><th>Scénario</th><th>Demandeur</th><th>Action</th><th>Attendu</th><th>Obtenu</th><th class="num">Temps</th></tr></thead><tbody>` +
+    lignes.map(([m, t, s, a, att, d]) => {
+      const obt = d.decision + (d.raison ? " " + d.raison : "");
+      return `<tr><td>${m}</td><td>${esc(t)}</td><td class="mono">${esc(s)}</td><td class="mono">${esc(a)}</td><td class="mono">${esc(att)}</td>
+              <td class="mono"><span class="tag ${obt === att ? "ok" : "ko"}">${obt === att ? "✓" : "✗"}</span> ${esc(obt)}</td><td class="num">${fmtMs(d.temps_ms)}</td></tr>`;
+    }).join("") + "</tbody></table>";
+};
+
+/* ---------------- tests ---------------- */
+const SUITES = [["l1", "Or-BAC", 26], ["l2", "AI-OrBAC", 34], ["pep", "PEP + agent + console", null]];
+$("#tests-lignes").innerHTML = SUITES.map(([k, n, att]) =>
+  `<tr id="t-${k}"><td><b>${n}</b>${att ? `<div class="muet">${att} tests attendus</div>` : ""}</td><td class="mono muet" data-c="dossier">—</td>
+   <td data-c="res" class="muet">non lancé</td><td class="num" data-c="ok">—</td><td class="num" data-c="ko">—</td><td class="num" data-c="duree">—</td>
+   <td><button class="btn sec" data-suite="${k}">Lancer</button></td></tr>`).join("");
+async function lancerSuite(k) {
+  const tr = $("#t-" + k), b = tr.querySelector("button");
+  b.disabled = true; tr.querySelector('[data-c="res"]').innerHTML = '<span class="tag" style="color:var(--ocre)">en cours…</span>';
+  try {
+    const r = await api("/api/tests", {suite: k});
+    tr.querySelector('[data-c="dossier"]').textContent = r.dossier;
+    tr.querySelector('[data-c="res"]').innerHTML = `<span class="tag ${r.ok ? "ok" : "ko"}">${r.ok ? "RÉUSSI" : "ÉCHEC"}</span>`;
+    tr.querySelector('[data-c="ok"]').textContent = r.passes;
+    tr.querySelector('[data-c="ko"]').textContent = r.echecs + r.erreurs;
+    tr.querySelector('[data-c="duree"]').textContent = r.duree_s.toFixed(2) + " s";
+    $("#tests-sortie").hidden = false;
+    $("#tests-sortie").textContent = `### ${r.nom}\n${r.sortie}`;
+  } catch (err) {
+    tr.querySelector('[data-c="res"]').innerHTML = `<span class="tag ko">${esc(err.message)}</span>`;
+  } finally { b.disabled = false; }
+}
+$("#tests-lignes").onclick = e => { if (e.target.dataset.suite) lancerSuite(e.target.dataset.suite); };
+$("#tout-tester").onclick = async () => { for (const [k] of SUITES) await lancerSuite(k); };
+
+/* ---------------- chronométrage ---------------- */
+function histSVG(h) {
+  const W = 420, H = 120, max = Math.max(...h.comptes, 1), bw = W / h.comptes.length;
+  const bars = h.comptes.map((c, i) => `<rect x="${(i * bw + 1).toFixed(1)}" y="${(H - 18 - c / max * (H - 24)).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${(c / max * (H - 24)).toFixed(1)}"/>`).join("");
+  const fin = h.debut + h.largeur * h.comptes.length;
+  return `<svg class="hist" viewBox="0 0 ${W} ${H}" width="100%" style="max-width:460px">${bars}
+    <text x="0" y="${H - 3}">${h.debut.toFixed(2)} ms</text><text x="${W}" y="${H - 3}" text-anchor="end">${fin.toFixed(2)} ms</text></svg>`;
+}
+$("#lancer-banc").onclick = async () => {
+  const b = $("#lancer-banc"); b.disabled = true;
+  $("#banc-res").innerHTML = '<p class="muet">mesure en cours…</p>';
+  try {
+    const r = await api("/api/banc", {n: +$("#banc-n").value});
+    $("#banc-res").innerHTML = Object.values(r).map(m => `<div>
+      <h3>${esc(m.moteur)}</h3>
+      <p class="muet">${m.decisions} décisions · <b class="tag ${m.correctes === m.decisions ? "ok" : "ko"}">${m.correctes} / ${m.decisions} correctes</b></p>
+      <div class="grille-stats">
+        ${[["moyenne", m.moyenne], ["médiane", m.mediane], ["p95", m.p95], ["p99", m.p99], ["min", m.min], ["max", m.max], ["écart-type", m.ecart_type]]
+          .map(([k, v]) => `<div><span>${k}</span><b>${v.toFixed(2)}</b> ms</div>`).join("")}
+      </div>
+      ${histSVG(m.histogramme)}
+      <table style="margin-top:10px"><thead><tr><th>Scénario</th><th>Attendu</th><th class="num">Moyenne</th></tr></thead><tbody>
+      ${m.scenarios.map(s => `<tr><td>${esc(s.titre)}</td><td class="mono">${esc(s.attendu)}</td><td class="num">${fmtMs(s.moyenne)}</td></tr>`).join("")}
+      </tbody></table></div>`).join("");
+  } catch (err) { $("#banc-res").innerHTML = `<p class="tag ko">${esc(err.message)}</p>`; }
+  finally { b.disabled = false; }
+};
+async function chargerHistorique() {
+  const h = await api("/api/historique");
+  if (!h.length) return;
+  const moy = k => h.reduce((s, x) => s + x.chrono[k], 0) / h.length;
+  $("#historique").classList.remove("muet");
+  $("#historique").innerHTML = `<p>${h.length} requête(s) · moyenne de bout en bout <b>${fmtS(moy("total_ms"))}</b>, dont LLM <b>${fmtS(moy("llm_ms"))}</b> et moteur <b>${fmtMs(moy("moteur_ms"))}</b></p>
+    <table><thead><tr><th>Heure</th><th>Demande</th><th>Mode</th><th>Décisions</th><th class="num">Total</th><th class="num">LLM</th><th class="num">Moteur</th><th class="num">AD</th><th class="num">tok/s</th></tr></thead><tbody>` +
+    h.slice().reverse().map(x => {
+      const v = x.appels_llm.filter(a => a.tokens_par_s).map(a => a.tokens_par_s);
+      return `<tr><td class="mono">${x.heure}</td><td>${esc(x.demande)}</td><td>${x.mode}</td><td class="mono">${esc(x.decisions.join(", ") || "—")}</td>
+        <td class="num">${fmtS(x.chrono.total_ms)}</td><td class="num">${fmtS(x.chrono.llm_ms)}</td><td class="num">${fmtMs(x.chrono.moteur_ms)}</td>
+        <td class="num">${fmtMs(x.chrono.ad_ms)}</td><td class="num">${v.length ? (v.reduce((a, b) => a + b) / v.length).toFixed(1) : "—"}</td></tr>`;
+    }).join("") + "</tbody></table>";
+}
+
+/* ---------------- journal ---------------- */
+async function chargerJournal() {
+  const j = await api("/api/journal");
+  const ligne = (e, titre, detail) => `<div class="entree"><div class="h">${esc((e.timestamp || "").replace("T", " ").slice(0, 19))}</div>
+    <span class="tag ${e.decision}">${e.decision}</span> ${titre} ${detail}</div>`;
+  $("#j-pep").innerHTML = j.pep.map(e => ligne(e, `<span class="mono">${esc(e.outil)}</span>`,
+    `<span class="muet">· ${esc(e.mode)} · ${esc(e.session || "")} · ${esc(e.demandeur)}${e.raison ? " · " + esc(e.raison) : ""}${e.bloque_par === "ad" ? " · refusée par l'AD" : (e.execute ? " · exécutée" : "")}</span>`)).join("") || '<p class="muet">vide</p>';
+  $("#j-aiorbac").innerHTML = j.aiorbac.map(e => ligne(e, `<span class="mono">${esc(e.agent)} · ${esc(e.action)}</span>`,
+    `<span class="muet">${e.raison ? "· " + esc(e.raison) : "· " + esc((e.chaine || []).join(" → "))} · ${e.temps_ms} ms</span>`)).join("") || '<p class="muet">vide</p>';
+  $("#j-orbac").innerHTML = j.orbac.map(e => ligne(e, `<span class="mono">${esc(e.sujet)} · ${esc(e.action)}</span>`,
+    `<span class="muet">${e.raison ? "· " + esc(e.raison) : ""} · ${e.temps_ms} ms</span>`)).join("") || '<p class="muet">vide</p>';
+}
+$("#rafraichir-journal").onclick = chargerJournal;
+
+/* ---------------- démarrage ---------------- */
+async function charger() {
+  ETAT = await api("/api/etat");
+  afficherStatut(); afficherConfig(); initDecision();
+}
+charger().catch(err => $("#statut").textContent = "console injoignable : " + err.message);
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+{
+  "_commentaire": "Compte Windows de la session (sortie de whoami, en minuscules) -> sujet de la politique lab.lp. Un compte absent de cette liste n'a aucun role : tout est refuse.",
+  "entreprise\\user1": "user_win01",
+  "entreprise\\administrator": "admin_dc01"
+}

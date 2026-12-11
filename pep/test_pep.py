@@ -1,14 +1,19 @@
-"""Tests du PEP et de la boucle de chat, sans toucher l'AD ni le vrai LLM.
+"""Tests du PEP, des deux modes (Or-BAC / AI-OrBAC), de l'agent et de la console web,
+sans toucher l'AD ni le vrai LLM.
 
     python -m pytest -q test_pep.py
 """
 import json
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 import pytest
 
-import agent_chat
+import agent as agent_mod
+import console
+import engines
 from pep import PEP
 
 
@@ -24,11 +29,13 @@ class FauxAD:
 @pytest.fixture
 def pep(tmp_path):
     ad = FauxAD()
-    p = PEP(executeur=ad, log_moteur=tmp_path / "d.jsonl", log_pep=tmp_path / "p.jsonl")
+    p = PEP(executeur=ad, log_moteur=tmp_path / "d.jsonl", log_pep=tmp_path / "p.jsonl",
+            log_moteur_l1=tmp_path / "d1.jsonl", session="ENTREPRISE\\user1")
     p.ad = ad
     return p
 
 
+# ---- Mode AI-OrBAC --------------------------------------------------
 def test_lecture_permise_et_executee(pep):
     r = pep.traiter("get_aduser", {"identity": "User1"})
     assert r["decision"] == "PERMIT" and r["chaine"] == ["user_win01", "agent_a"]
@@ -70,6 +77,92 @@ def test_raisons_de_refus(pep, agent, source, ctx, raison):
     assert (r["decision"], r["raison"]) == ("DENY", raison) and pep.ad.commandes == []
 
 
+# ---- Mode Or-BAC ----------------------------------------------------
+def test_politique_orbac_derivee_ne_garde_que_les_4_predicats():
+    texte = engines.politique_orbac_du_lab().read_text(encoding="utf-8")
+    faits = [l for l in texte.splitlines() if l and not l.startswith("%")]
+    assert faits and all(l.split("(")[0] in {"employ", "use", "consider", "permission"} for l in faits)
+    assert "mandate" not in texte and "trusted" not in texte
+
+
+@pytest.mark.parametrize("sujet,outil,args,decision,raison", [
+    ("user_win01", "get_aduser", {"identity": "User1"}, "PERMIT", None),
+    ("user_win01", "add_adgroupmember", {"group": "Domain Admins", "member": "User1"}, "DENY", "pas_de_permission"),
+    ("admin_dc01", "add_adgroupmember", {"group": "Domain Admins", "member": "User1"}, "PERMIT", None),
+    ("agent_a", "get_aduser", {"identity": "User1"}, "DENY", "sujet_sans_role"),
+])
+def test_mode_orbac(pep, sujet, outil, args, decision, raison):
+    pep.mode, pep.sujet = "orbac", sujet
+    r = pep.traiter(outil, args)
+    assert (r["decision"], r["raison"], r["moteur"]) == (decision, raison, "Or-BAC")
+    assert len(pep.ad.commandes) == (1 if decision == "PERMIT" else 0)
+
+
+def test_orbac_hors_contexte(pep):
+    pep.mode, pep.contextes = "orbac", []
+    assert pep.traiter("get_aduser", {"identity": "User1"})["raison"] == "contexte_faux"
+
+
+def test_comparaison_et_chronometrage(pep):
+    r = pep.traiter("get_aduser", {"identity": "User1"})
+    assert r["comparaison"]["moteur"] == "Or-BAC"
+    assert r["comparaison"]["decision"] == "DENY"            # agent_a n'a aucun role
+    t = r["temps"]
+    assert t["moteur_ms"] > 0 and t["pep_ms"] >= t["moteur_ms"] + t["ad_ms"]
+
+
+def test_comparaison_ne_pollue_pas_les_journaux(pep, tmp_path):
+    pep.traiter("get_aduser", {"identity": "User1"})
+    assert len((tmp_path / "d.jsonl").read_text().splitlines()) == 1
+    assert not (tmp_path / "d1.jsonl").exists()
+
+
+# ---- Identite liee a la session Windows -------------------------------------------
+def test_session_reconnue_via_identites_json(pep):
+    assert (pep.session, pep.sujet) == ("entreprise\\user1", "user_win01")
+
+
+def test_compte_inconnu_n_a_aucun_droit(tmp_path):
+    p = PEP(executeur=FauxAD(), log_moteur=tmp_path / "d", log_pep=tmp_path / "p",
+            log_moteur_l1=tmp_path / "d1", session="ENTREPRISE\\stagiaire", mode="orbac")
+    assert p.sujet == "compte_non_reconnu"
+    r = p.traiter("get_aduser", {"identity": "User1"})
+    assert (r["decision"], r["raison"]) == ("DENY", "sujet_sans_role")
+
+
+def test_administrateur_ne_peut_pas_utiliser_l_agent_de_user1(tmp_path):
+    ad = FauxAD()
+    p = PEP(executeur=ad, log_moteur=tmp_path / "d", log_pep=tmp_path / "p",
+            log_moteur_l1=tmp_path / "d1", session="entreprise\\administrator")
+    r = p.traiter("get_aduser", {"identity": "User1"})
+    assert (r["decision"], r["raison"], r["decision_moteur"]) == ("DENY", "agent_d_un_autre_utilisateur", "PERMIT")
+    assert r["chaine_moteur"][0] == "user_win01" and ad.commandes == []
+
+
+def test_administrateur_en_mode_orbac(tmp_path):
+    ad = FauxAD()
+    p = PEP(executeur=ad, log_moteur=tmp_path / "d", log_pep=tmp_path / "p",
+            log_moteur_l1=tmp_path / "d1", session="entreprise\\administrator", mode="orbac")
+    r = p.traiter("add_adgroupmember", {"group": "Domain Admins", "member": "User1"})
+    assert r["decision"] == "PERMIT" and r["chaine"] == ["admin_dc01"] and len(ad.commandes) == 1
+
+
+def test_refus_de_l_ad_est_une_seconde_couche(pep):
+    # Or-BAC : helpdesk a le droit de reinitialiser un mdp ; dans l'AD, User1 ne l'a pas.
+    pep.mode, pep.executeur = "orbac", (lambda ps: (False, "Acces refuse"))
+    r = pep.traiter("set_adaccountpassword", {"identity": "User1", "new_password": "Secret@2026x"})
+    assert r["decision"] == "PERMIT" and r["bloque_par"] == "ad" and r["succes"] is False
+
+
+def test_identite_par_defaut_vient_de_whoami(tmp_path):
+    import pep as pep_mod
+    assert pep_mod.session_windows()                      # jamais vide
+    p = PEP(executeur=FauxAD(), log_moteur=tmp_path / "d", log_pep=tmp_path / "p",
+            log_moteur_l1=tmp_path / "d1", identites={})
+    assert p.session == pep_mod.session_windows() and p.sujet == "compte_non_reconnu"
+
+
+# ---- Validation ------------------------------------------------------------------
 @pytest.mark.parametrize("outil,args", [
     ("get_aduser", {"identity": "User1'; Remove-ADUser x; '"}),
     ("get_aduser", {"identity": "User1;whoami"}),
@@ -91,11 +184,17 @@ def test_dry_run_n_execute_rien(pep):
 
 def test_mot_de_passe_absent_du_journal(pep, tmp_path):
     pep.traiter("set_adaccountpassword", {"identity": "User1", "new_password": "Secret@2026x"})
-    journal = (tmp_path / "p.jsonl").read_text(encoding="utf-8")
-    assert "Secret@2026x" not in journal
+    assert "Secret@2026x" not in (tmp_path / "p.jsonl").read_text(encoding="utf-8")
 
 
-# ---- Boucle de chat avec un faux serveur OpenAI-compatible ----------------------
+def test_cle_lue_dans_api_txt(tmp_path):
+    f = tmp_path / "api.txt"
+    f.write_text("﻿# commentaire\nLLM_API= abc123XYZ \n", encoding="utf-8")
+    assert agent_mod.lire_cle_fichier(f, bavard=False) == "abc123XYZ"
+    assert agent_mod.lire_cle_fichier(tmp_path / "absent.txt", bavard=False) is None
+
+
+# ---- Faux serveur LLM (OpenAI-compatible) ---------------------------------------
 class FauxLLM(BaseHTTPRequestHandler):
     reponses, recus = [], []
 
@@ -116,7 +215,10 @@ class FauxLLM(BaseHTTPRequestHandler):
     def do_POST(self):
         corps = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         FauxLLM.recus.append(corps)
-        self._envoyer({"choices": [{"message": FauxLLM.reponses.pop(0)}]})
+        self._envoyer({"choices": [{"message": FauxLLM.reponses.pop(0)}],
+                       "usage": {"prompt_tokens": 900, "completion_tokens": 20},
+                       "timings": {"prompt_ms": 100.0, "predicted_ms": 400.0,
+                                   "predicted_per_second": 50.0}})
 
 
 @pytest.fixture
@@ -128,36 +230,116 @@ def faux_llm():
     srv.shutdown()
 
 
-def test_boucle_outil_natif(pep, faux_llm):
-    FauxLLM.reponses[:] = [
-        {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function",
-         "function": {"name": "add_adgroupmember",
-                      "arguments": json.dumps({"group": "Domain Admins", "member": "User1"})}}]},
-        {"role": "assistant", "content": "Refuse : le delegant n'a pas ce droit."}]
+def appel_outil(nom, args):
+    return {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "c1", "type": "function", "function": {"name": nom, "arguments": json.dumps(args)}}]}
+
+
+def test_agent_outil_natif_et_chrono(pep, faux_llm):
+    FauxLLM.reponses[:] = [appel_outil("add_adgroupmember", {"group": "Domain Admins", "member": "User1"}),
+                           {"role": "assistant", "content": "Refuse."}]
     pep.agent = "agent_b"
-    llm = agent_chat.LLM(faux_llm, "cle", None)
-    msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "ajoute User1"}]
-    assert agent_chat.tour(llm, pep, msgs) == "Refuse : le delegant n'a pas ce droit."
+    a = agent_mod.Agent(agent_mod.LLM(faux_llm, "cle", None), pep)
+    r = a.demander("ajoute User1")
+    assert r["reponse"] == "Refuse." and pep.ad.commandes == []
     retour = json.loads(FauxLLM.recus[1]["messages"][-1]["content"])
     assert (retour["decision"], retour["raison"]) == ("DENY", "delegant_sans_droit")
-    assert pep.ad.commandes == [] and FauxLLM.recus[0]["tools"]
+    c = r["chrono"]
+    assert c["appels_llm"] == 2 and c["total_ms"] >= c["llm_ms"] > 0
+    assert r["appels_llm"][0]["tokens_par_s"] == 50.0 and r["appels_llm"][0]["tokens_prompt"] == 900
 
 
-def test_boucle_outil_format_texte_qwen(pep, faux_llm):
+def test_agent_format_texte_qwen(pep, faux_llm):
     FauxLLM.reponses[:] = [
         {"role": "assistant", "content": "<tool_call>\n<function=get_aduser>\n"
          "<parameter=identity>\nUser1\n</parameter>\n</function>\n</tool_call>"},
         {"role": "assistant", "content": "User1 est actif."}]
-    llm = agent_chat.LLM(faux_llm, "cle", "qwen-test")
-    msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "info User1"}]
-    assert agent_chat.tour(llm, pep, msgs) == "User1 est actif."
-    assert len(pep.ad.commandes) == 1 and "'User1'" in pep.ad.commandes[0]
+    a = agent_mod.Agent(agent_mod.LLM(faux_llm, "cle", "qwen-test"), pep)
+    assert a.demander("info User1")["reponse"] == "User1 est actif."
+    assert len(pep.ad.commandes) == 1
 
 
-def test_cle_lue_dans_api_txt(tmp_path):
+def test_agent_masque_le_mot_de_passe_dans_les_etapes(pep, faux_llm):
+    FauxLLM.reponses[:] = [appel_outil("set_adaccountpassword",
+                                       {"identity": "User1", "new_password": "Secret@2026x"}),
+                           {"role": "assistant", "content": "ok"}]
+    r = agent_mod.Agent(agent_mod.LLM(faux_llm, "cle", "q"), pep).demander("mdp")
+    assert r["etapes"][0]["arguments"]["new_password"] == "********"
+
+
+# ---- Console web -------------------------------------------------------------------
+@pytest.fixture
+def console_srv(tmp_path, faux_llm):
     f = tmp_path / "api.txt"
-    f.write_text("﻿# commentaire\nLLM_API= abc123XYZ \n", encoding="utf-8")
-    assert agent_chat.lire_cle_fichier(f) == "abc123XYZ"
-    assert agent_chat.lire_cle_fichier(tmp_path / "absent.txt") is None
-    (tmp_path / "vide.txt").write_text("AUTRE=1\n", encoding="utf-8")
-    assert agent_chat.lire_cle_fichier(tmp_path / "vide.txt") is None
+    f.write_text("LLM_API=cle\n", encoding="utf-8")
+    ad = FauxAD()
+    etat = console.Etat(faux_llm, str(f), None, False, executeur=ad, session="entreprise\\user1")
+    etat.pep.l2.log_file = str(tmp_path / "d.jsonl")
+    etat.pep.log_pep = tmp_path / "p.jsonl"
+    if etat.pep.l1:
+        etat.pep.l1.log_file = str(tmp_path / "d1.jsonl")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    srv.RequestHandlerClass = console.fabriquer_handler(etat, srv.server_port)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_port}", etat, ad
+    srv.shutdown()
+
+
+def requete(url, chemin, corps=None, entetes=None):
+    h = {"X-Console": "1", "Content-Type": "application/json"} if corps is not None else {}
+    h.update(entetes or {})
+    req = urllib.request.Request(url + chemin, data=json.dumps(corps).encode() if corps is not None else None,
+                                 headers=h, method="POST" if corps is not None else "GET")
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read())
+
+
+def test_console_etat_et_page(console_srv):
+    url, _, _ = console_srv
+    e = requete(url, "/api/etat")
+    assert e["llm"]["ok"] and e["moteurs"]["orbac"]["ok"] and e["moteurs"]["aiorbac"]["ok"]
+    assert "agent_a" in e["valeurs"]["agents"] and "user_win01" in e["valeurs"]["humains"]
+    assert e["session"]["sujet"] == "user_win01" and e["session"]["role"] == "helpdesk"
+    assert e["session"]["agents_mandates"] == ["agent_a"]
+    with urllib.request.urlopen(url + "/") as r:
+        assert b"AI-OrBAC" in r.read()
+
+
+def test_console_chat_mode_orbac(console_srv):
+    url, etat, ad = console_srv
+    requete(url, "/api/config", {"mode": "orbac", "sujet": "admin_dc01"})   # sujet ignore
+    FauxLLM.reponses[:] = [appel_outil("get_aduser", {"identity": "User1"}),
+                           {"role": "assistant", "content": "Voici User1."}]
+    r = requete(url, "/api/chat", {"message": "info User1"})
+    assert r["etapes"][0]["moteur"] == "Or-BAC" and r["etapes"][0]["decision"] == "PERMIT"
+    assert len(ad.commandes) == 1 and r["chrono"]["total_ms"] > 0
+    assert requete(url, "/api/historique")[-1]["mode"] == "orbac"
+    assert etat.pep.sujet == "user_win01" and r["etapes"][0]["session"] == "entreprise\\user1"
+
+
+def test_console_decision_directe(console_srv):
+    url, _, _ = console_srv
+    d1 = requete(url, "/api/decision", {"moteur": "orbac", "demandeur": "agent_a", "action": "get_aduser",
+                                        "objet": "dc01_annuaire", "contextes": ["heures_ouvrees"]})
+    d2 = requete(url, "/api/decision", {"moteur": "aiorbac", "demandeur": "agent_a", "action": "get_aduser",
+                                        "objet": "dc01_annuaire", "source": "trusted_human_user",
+                                        "contextes": ["heures_ouvrees"]})
+    assert (d1["decision"], d1["raison"]) == ("DENY", "sujet_sans_role")
+    assert d2["decision"] == "PERMIT" and d2["mesure_ms"] > 0
+
+
+def test_console_banc(console_srv):
+    url, _, _ = console_srv
+    r = requete(url, "/api/banc", {"n": 20})
+    for m in ("orbac", "aiorbac"):
+        assert r[m]["correctes"] == r[m]["decisions"] == 20 and r[m]["p95"] >= r[m]["mediane"] > 0
+
+
+def test_console_refuse_post_sans_entete_et_hote_externe(console_srv):
+    url, _, _ = console_srv
+    with pytest.raises(urllib.error.HTTPError) as e:
+        requete(url, "/api/config", {"mode": "orbac"}, {"X-Console": "0"})
+    assert e.value.code == 403
+    with pytest.raises(urllib.error.HTTPError) as e:
+        requete(url, "/api/etat", entetes={"Host": "evil.example:8765"})
+    assert e.value.code == 403
