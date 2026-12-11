@@ -100,11 +100,19 @@ class MagasinPolitique:
         return self.chemin_actif().read_text(encoding="utf-8")
 
     def modifiable(self) -> bool:
-        return self.mode == "central" and self.peut_ecrire()
+        """Droit d'ecriture de la session (ACL Windows), reverifie au plus une fois par minute
+        pour ne pas ecrire un fichier de test dans SYSVOL a chaque requete."""
+        if self.mode != "central":
+            return False
+        maintenant = time.monotonic()
+        cache = getattr(self, "_droit_ecriture", None)
+        if cache is None or maintenant - cache[1] > 60:
+            self._droit_ecriture = (self.peut_ecrire(), maintenant)
+        return self._droit_ecriture[0]
 
     # ---- ecriture --------------------------------------------------------------------
     def enregistrer(self, texte: str, auteur: str, commentaire: str = "") -> dict:
-        if not self.modifiable():
+        if self.mode != "central" or not self.peut_ecrire():
             raise PermissionError("cette session n'a pas le droit d'ecrire la politique centrale")
         ancien = self.lire()
         horo = time.strftime("%Y%m%d-%H%M%S")
@@ -214,6 +222,9 @@ def impact(texte_actuel: str, texte_propose: str) -> dict:
     changements = []
     for cle in sorted(set(avant) | set(apres)):
         a, b = avant.get(cle, ("absent", None)), apres.get(cle, ("absent", None))
+        # Un demandeur absent d'une version est refuse par defaut : seul un vrai changement compte.
+        if (a[0] == "absent" and b[0] == "DENY") or (b[0] == "absent" and a[0] == "DENY"):
+            continue
         if a != b:
             changements.append({"moteur": cle[0], "demandeur": cle[1], "action": cle[2], "objet": cle[3],
                                 "avant": a[0], "raison_avant": a[1], "apres": b[0], "raison_apres": b[1]})

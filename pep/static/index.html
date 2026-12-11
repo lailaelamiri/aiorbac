@@ -272,7 +272,7 @@
     <div>
       <h2>Texte de la politique</h2>
       <div class="editeur"><div class="numeros" id="numeros"></div><textarea id="pol-texte" spellcheck="false" aria-label="Politique"></textarea></div>
-      <div class="actions" id="pol-actions">
+      <div class="actions" id="pol-actions" hidden>
         <input type="text" id="pol-commentaire" placeholder="Commentaire de la modification, par exemple : N_max ramené à 2" aria-label="Commentaire">
         <button class="btn sec" id="pol-verifier">Vérifier</button>
         <button class="btn" id="pol-enregistrer" disabled>Enregistrer</button>
@@ -555,7 +555,13 @@ function historiqueHTML(hist, modifiable) {
     : '<p class="muet">Aucune modification enregistrée.</p>');
 }
 async function chargerPolitique() {
-  POL = await api("/api/politique");
+  $("#pol-actions").hidden = true; $("#pol-texte").readOnly = true;
+  $("#pol-intro").textContent = "Chargement de la politique…";
+  try { POL = await api("/api/politique"); }
+  catch (err) {
+    $("#pol-intro").innerHTML = `<span class="erreur-txt">La politique n'a pas pu être lue : ${esc(err.message)}</span>`;
+    return;
+  }
   $("#pol-texte").value = POL.texte; $("#pol-texte").readOnly = !POL.modifiable; numeroter();
   $("#pol-actions").hidden = !POL.modifiable;
   $("#pol-intro").innerHTML = POL.mode === "central"

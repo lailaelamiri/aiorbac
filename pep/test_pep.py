@@ -5,6 +5,7 @@ sans toucher l'AD ni le vrai LLM.
 """
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
@@ -469,3 +470,50 @@ def test_rapport_de_tests_detaille():
     assert f["test_oracle.py"]["description"].startswith("Le moteur Clingo")
     t = f["test_robustesse.py"]["tests"][0]
     assert t["code"].lstrip().startswith(("def test_", "@")) and t["duree_ms"] >= 0
+
+
+def test_console_politique_centrale_en_lecture_seule(tmp_path, faux_llm, monkeypatch):
+    """Poste de User1 : la politique centrale se lit, mais toute ecriture est refusee par le serveur."""
+    f = tmp_path / "api.txt"
+    f.write_text("LLM_API=cle\n", encoding="utf-8")
+    pol.MagasinPolitique(tmp_path / "sysvol")                          # cree par l'administrateur
+    monkeypatch.setattr(pol.MagasinPolitique, "peut_ecrire", lambda self: False)   # ACL de User1
+    etat = console.Etat(faux_llm, str(f), None, False, executeur=FauxAD(), session="entreprise\\user1")
+    etat.pep.magasin = pol.MagasinPolitique(tmp_path / "sysvol")
+    etat.pep.politique_sha = None
+    etat.pep.rafraichir_politique()
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    srv.RequestHandlerClass = console.fabriquer_handler(etat, srv.server_port)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_port}"
+    try:
+        e = requete(url, "/api/politique")
+        assert e["mode"] == "central" and e["modifiable"] is False and "employ(lab" in e["texte"]
+        avant = (tmp_path / "sysvol" / "lab_actif.lp").read_text(encoding="utf-8")
+        for chemin, corps in (("/api/politique/enregistrer", {"texte": avant + REVOCATION, "commentaire": "x"}),
+                              ("/api/politique/restaurer", {"nom": "original"})):
+            try:
+                r = requete(url, chemin, corps)
+                assert not r.get("enregistre")
+            except urllib.error.HTTPError as err:
+                assert err.code >= 400
+        assert (tmp_path / "sysvol" / "lab_actif.lp").read_text(encoding="utf-8") == avant
+    finally:
+        srv.shutdown()
+
+
+def test_console_politique_ne_bloque_pas_derriere_l_agent(console_srv):
+    """Pendant qu'une requete de l'agent tient le verrou, l'onglet Politique repond quand meme."""
+    url, etat, _ = console_srv
+    with etat.verrou:
+        t = time.perf_counter()
+        e = requete(url, "/api/politique")
+        assert "employ(lab" in e["texte"] and time.perf_counter() - t < 10
+
+
+def test_impact_d_un_nouvel_agent_ne_montre_que_ce_qui_change():
+    texte = engines.POLITIQUE_L2.read_text(encoding="utf-8")
+    ajout = texte + "\nmandate(lab, agent_e, admin_dc01, modifier_groupe, groupes_privilegies, heures_ouvrees).\n"
+    ch = pol.impact(texte, ajout)["changements"]
+    assert [(c["demandeur"], c["action"], c["objet"], c["avant"], c["apres"]) for c in ch] == \
+        [("agent_e", "add_adgroupmember", "dc01_groupe_domain_admins", "absent", "PERMIT")]

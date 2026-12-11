@@ -313,6 +313,13 @@ def fabriquer_handler(etat: Etat, port: int):
         def do_GET(self):
             if not self._hote_ok():
                 return
+            try:
+                self._get()
+            except Exception as e:                                       # noqa: BLE001
+                print(f"[console] erreur sur {self.path} : {e.__class__.__name__}: {e}", flush=True)
+                self._json(500, {"erreur": f"{e.__class__.__name__}: {e}"})
+
+        def _get(self):
             if self.path in ("/", "/index.html"):
                 b = (STATIQUE / "index.html").read_bytes()
                 self.send_response(200)
@@ -334,12 +341,17 @@ def fabriquer_handler(etat: Etat, port: int):
                     etat.pep.rafraichir_politique()
                     self._json(200, etat.resume())
             elif self.path == "/api/politique":
-                with etat.verrou:
-                    etat.pep.rafraichir_politique()
-                    texte = etat.pep.politique_chemin.read_text(encoding="utf-8")
-                    self._json(200, {**etat.etat_politique(), "texte": texte,
-                                     "graphe": pol.graphe(texte),
-                                     "historique": etat.pep.magasin.historique()})
+                # Pas d'attente derriere une requete de l'agent (le LLM peut prendre une minute) :
+                # si le verrou est pris, on lit la politique active sans recharger les moteurs.
+                if etat.verrou.acquire(timeout=2):
+                    try:
+                        etat.pep.rafraichir_politique()
+                    finally:
+                        etat.verrou.release()
+                texte = etat.pep.magasin.lire()
+                self._json(200, {**etat.etat_politique(), "texte": texte,
+                                 "graphe": pol.graphe(texte),
+                                 "historique": etat.pep.magasin.historique()})
             elif self.path == "/api/journal":
                 self._json(200, {"pep": _dernieres_lignes(LOG_PEP, 40),
                                  "aiorbac": _dernieres_lignes(LOG_MOTEUR_L2, 40),
