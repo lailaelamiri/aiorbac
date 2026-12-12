@@ -35,7 +35,10 @@ def validation(out, quick):
                 p = generer(na, dp, seed=seed)
                 lot = demandes(p, n, seed=seed+1)
                 info = autorites(p, NOW)
-                counts = Counter()
+                fields = ("requests", "correct", "false_permit", "false_deny", "permits",
+                          "containment_violations", "escalation_cases", "escalation_violations",
+                          "untrusted_cases", "untrusted_violations", "revoked_reason", "engine_errors")
+                counts = Counter({field: 0 for field in fields})
                 start = time.perf_counter()
                 with tempfile.TemporaryDirectory() as t:
                     m = bench._moteur(p, Path(t))
