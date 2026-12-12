@@ -1,0 +1,74 @@
+name: AI-OrBAC full experimental validation
+on:
+  push:
+    branches: [validation-demo]
+    paths:
+      - 'validation_demo/**'
+      - '.github/workflows/validation-full.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  article-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Run Or-BAC tests
+        run: python -m pytest -q orbac/tests
+      - name: Run AI-OrBAC tests
+        run: python -m pytest -q tests
+      - name: Run PEP tests (non-Windows tests only)
+        run: python -m pytest -q pep/test_pep.py
+
+  synthetic-validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: 100000 synthetic authorization requests
+        run: python validation_demo/run.py validation
+      - name: Upload synthetic validation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-100k
+          path: validation_demo/resultats/
+          if-no-files-found: warn
+          retention-days: 30
+
+  performance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          pip install -r requirements.txt
+          pip install matplotlib
+      - name: Article depth and size + project agent/rules latency
+        run: python validation_demo/run.py latency
+      - name: Graph measured results
+        run: |
+          RESULTS=$(find validation_demo/resultats -mindepth 1 -maxdepth 1 -type d | sort | tail -1)
+          python validation_demo/generate_charts.py "$RESULTS"
+      - name: Upload performance CSV and figures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-performance
+          path: validation_demo/resultats/
+          if-no-files-found: warn
+          retention-days: 30
