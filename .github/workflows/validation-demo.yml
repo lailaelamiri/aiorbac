@@ -1,0 +1,35 @@
+name: AI-OrBAC validation demo (quick)
+on:
+  push:
+    branches: [validation-demo]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quick-validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Validate syntax
+        run: python -m py_compile validation_demo/run.py bench.py generator.py
+      - name: Quick run (40 requests)
+        run: python validation_demo/run.py quick
+      - name: Upload validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-demo-quick
+          path: validation_demo/resultats/
+          if-no-files-found: warn
