@@ -29,7 +29,9 @@ Puis ouvrir **http://127.0.0.1:8765** dans Edge, sur DC01. La clé API est lue d
 | Chronométrage | Banc de latence de chaque moteur sur la politique active (moyenne, médiane, p95, p99, histogramme, conformité) et historique des temps de bout en bout (LLM, moteur, AD, tokens/s). |
 | Journal | Dernières lignes de `pep.jsonl`, `decisions.jsonl` (AI-OrBAC) et `decisions_lab.jsonl` (Or-BAC). |
 
-Trois couleurs : bordeaux, indigo, beige. Verdicts : porte ouverte sur fond bordeaux = autorisé, porte barrée sur fond indigo hachuré = refusé, bouclier indigo sur fond beige pointillé = autorisé par la politique mais refusé par l'annuaire. La forme porte le sens (pas de rouge/vert).
+**Mode clair ou sombre** : commutateur en haut à droite. Le choix est gardé dans le navigateur ; au premier lancement, la console suit le réglage de Windows.
+
+Trois couleurs, chacune avec un sens : or (Or-BAC, humains, autorisé), prune (AI-OrBAC, agents), vermillon (refusé uniquement). Aucun bleu. Police Instrument Sans intégrée (licence SIL OFL 1.1). La demande est représentée par une ligne, entourée d'un faisceau de brins fins : elle vibre pendant que le modèle répond, passe le PEP si la décision est PERMIT, s'y arrête si elle est DENY, et s'arrête juste avant l'annuaire si Windows refuse. Onglet Tests : un trait par test, sa hauteur suit sa durée (échelle logarithmique). Les brins se figent d'eux-mêmes si la machine est trop lente, et toutes les animations se coupent si Windows a « Effets d'animation » désactivé.
 
 ## Politique centrale (SYSVOL)
 
